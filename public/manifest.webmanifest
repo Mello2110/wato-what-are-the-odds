@@ -1,0 +1,21 @@
+{
+  "name": "WATO — What Are The Odds",
+  "short_name": "WATO",
+  "lang": "de",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#140e16",
+  "theme_color": "#140e16",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
