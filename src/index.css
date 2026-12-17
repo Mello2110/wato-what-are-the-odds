@@ -1065,7 +1065,27 @@ select {
   border: 1px solid var(--accent-border);
   border-radius: var(--radius-sm);
   padding: 12px 14px;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45), 0 0 22px var(--accent-glow);
+  animation: toastPopIn 0.34s var(--ease-out) both;
+}
+
+@keyframes toastPopIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+  70% {
+    transform: translateY(2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+[data-reduced-motion='true'] .achievement-toast,
+[data-reduced-motion='true'] .idle-unlock-pop {
+  animation: none !important;
 }
 
 .obs-transparent-shell {
@@ -1491,6 +1511,10 @@ body {
     padding: 28px 24px 52px;
   }
 
+  .app-shell.app-shell-wide {
+    max-width: min(1380px, calc(100vw - 48px));
+  }
+
   .modal-dialog {
     max-width: 580px;
   }
@@ -1700,8 +1724,8 @@ body {
 
 .idle-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 370px;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 22px;
   align-items: start;
 }
 
@@ -1768,9 +1792,71 @@ body {
 }
 
 .idle-tab-body {
-  max-height: 440px;
+  max-height: 360px;
   overflow-y: auto;
   padding-right: 2px;
+}
+
+.idle-upgrade-locked {
+  opacity: 0.68;
+  border-style: dashed;
+}
+
+.idle-unlock-pop {
+  animation: idleUnlockPop 0.4s var(--ease-out) both;
+}
+
+@keyframes idleUnlockPop {
+  0% {
+    transform: scale(0.98);
+    box-shadow: 0 0 0 0 var(--accent-glow);
+  }
+  50% {
+    transform: scale(1.015);
+    box-shadow: 0 0 24px var(--accent-glow);
+    border-color: var(--accent-border);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: none;
+  }
+}
+
+.idle-inspector {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(10, 12, 16, 0.55);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.idle-inspector-cat {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-hover);
+}
+
+.idle-inspector-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.idle-inspector-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--text-muted);
+}
+
+.idle-inspector-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--accent-hover);
 }
 
 .idle-upgrade-list {

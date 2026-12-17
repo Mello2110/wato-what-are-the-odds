@@ -22,6 +22,7 @@ import {
   buyIdleUpgrade,
   computeOfflineProgress,
   createInitialIdleState,
+  MECHANIC_POPUPS,
   performManualIdlePlay,
   performPrestige,
   restartIdleRun,
@@ -205,6 +206,7 @@ export function App() {
   const [idleState, setIdleState] = useState<IdleState>(() =>
     loadIdleStateFromStorage(loadSavedSession()?.playerName),
   )
+  const [activeMechanicPopupId, setActiveMechanicPopupId] = useState<string | null>(null)
   const idleStateRef = useRef<IdleState>(idleState)
   useEffect(() => {
     idleStateRef.current = idleState
@@ -468,7 +470,7 @@ export function App() {
     hit: boolean
   }) => {
     if (playMode === 'idle') {
-      const { nextState, shardsGained } = performManualIdlePlay(
+      const { nextState, shardsGained, shielded } = performManualIdlePlay(
         idleState,
         res.stepProbability,
         res.hit,
@@ -482,17 +484,18 @@ export function App() {
         outcomeLabel: res.outcomeLabel,
         stepProbability: res.stepProbability,
         cumulativeProbability: nextState.currentProbability,
-        hit: res.hit,
+        hit: res.hit || shielded,
       }
       setHistory((prev) => {
-        const next = res.hit ? [...prev, step] : [step]
+        const next = res.hit || shielded ? [...prev, step] : [step]
         return next.length > 40 ? next.slice(-40) : next
       })
       setLastTurnFeedback({
-        hit: res.hit,
+        hit: res.hit || shielded,
         predictionLabel: res.predictionLabel,
-        outcomeLabel:
-          shardsGained > 0
+        outcomeLabel: shielded
+          ? `${res.outcomeLabel} (🛡️ ${lang === 'en' ? 'Shield saved!' : 'Schild gerettet!'})`
+          : shardsGained > 0
             ? `${res.outcomeLabel} (+${formatCompact(shardsGained, lang)} Shards)`
             : res.outcomeLabel,
       })
@@ -612,8 +615,44 @@ export function App() {
     resetRunState()
   }
 
+  const maybeShowMechanicPopup = useCallback((popupId: string, seenPopups: string[]) => {
+    if (seenPopups.includes(popupId) || !MECHANIC_POPUPS[popupId]) return
+    setIdleState((prev) =>
+      prev.seenPopups.includes(popupId)
+        ? prev
+        : { ...prev, seenPopups: [...prev.seenPopups, popupId] },
+    )
+    setActiveMechanicPopupId(popupId)
+  }, [])
+
+  const handleSwitchPlayMode = (mode: 'classic' | 'idle') => {
+    setPlayMode(mode)
+    if (mode === 'idle') {
+      maybeShowMechanicPopup('welcome_idle', idleStateRef.current.seenPopups)
+    }
+  }
+
   const handleBuyIdleUpgrade = (id: IdleUpgradeId) => {
-    setIdleState((prev) => buyIdleUpgrade(prev, id))
+    setIdleState((prev) => {
+      const next = buyIdleUpgrade(prev, id)
+      if (next !== prev) {
+        if (
+          (id === 'autoRestart' || id === 'coinBot' || id === 'missShield' || id === 'rateTuner') &&
+          !next.seenPopups.includes(id)
+        ) {
+          next.seenPopups = [...next.seenPopups, id]
+          window.setTimeout(() => setActiveMechanicPopupId(id), 120)
+        } else if (
+          id === 'cardBot' &&
+          next.upgrades.cardBot >= 1 &&
+          !next.seenPopups.includes('prestige')
+        ) {
+          next.seenPopups = [...next.seenPopups, 'prestige']
+          window.setTimeout(() => setActiveMechanicPopupId('prestige'), 120)
+        }
+      }
+      return next
+    })
   }
 
   const handleToggleIdleBot = (game: GameId) => {
@@ -677,7 +716,7 @@ export function App() {
   const successfulCount = history.filter((s) => s.hit).length
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${playMode === 'idle' && screen === 'game' ? 'app-shell-wide' : ''}`}>
       <CharmCursor charm={profile.cosmetics.charm} reducedMotion={reducedMotion} />
       <a href="#main-content" className="skip-link">
         {t.skipToMain}
@@ -943,14 +982,14 @@ export function App() {
                     <button
                       type="button"
                       className={`seg-tab ${playMode === 'classic' ? 'active' : ''}`}
-                      onClick={() => setPlayMode('classic')}
+                      onClick={() => handleSwitchPlayMode('classic')}
                     >
                       Classic
                     </button>
                     <button
                       type="button"
                       className={`seg-tab ${playMode === 'idle' ? 'active' : ''}`}
-                      onClick={() => setPlayMode('idle')}
+                      onClick={() => handleSwitchPlayMode('idle')}
                     >
                       Idle
                     </button>
@@ -1079,14 +1118,14 @@ export function App() {
                         <button
                           type="button"
                           className={`seg-tab ${playMode === 'classic' ? 'active' : ''}`}
-                          onClick={() => setPlayMode('classic')}
+                          onClick={() => handleSwitchPlayMode('classic')}
                         >
                           Classic
                         </button>
                         <button
                           type="button"
                           className={`seg-tab ${playMode === 'idle' ? 'active' : ''}`}
-                          onClick={() => setPlayMode('idle')}
+                          onClick={() => handleSwitchPlayMode('idle')}
                         >
                           Idle
                         </button>
@@ -1186,6 +1225,7 @@ export function App() {
                   onSetBotStrategy={handleSetIdleBotStrategy}
                   onSelectCharm={setIdleCharm}
                   onPrestige={handleIdlePrestige}
+                  onOpenHelp={() => setActiveMechanicPopupId('welcome_idle')}
                 />
               )}
             </div>
@@ -1527,6 +1567,53 @@ export function App() {
                   })}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(activeMechanicPopupId && MECHANIC_POPUPS[activeMechanicPopupId])}
+        title={
+          activeMechanicPopupId && MECHANIC_POPUPS[activeMechanicPopupId]
+            ? lang === 'en'
+              ? MECHANIC_POPUPS[activeMechanicPopupId].titleEn
+              : MECHANIC_POPUPS[activeMechanicPopupId].titleDe
+            : ''
+        }
+        onClose={() => setActiveMechanicPopupId(null)}
+        closeLabel={t.close}
+      >
+        {activeMechanicPopupId && MECHANIC_POPUPS[activeMechanicPopupId] && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <span className="history-chip hit" style={{ alignSelf: 'flex-start' }}>
+              {lang === 'en'
+                ? MECHANIC_POPUPS[activeMechanicPopupId].badgeEn
+                : MECHANIC_POPUPS[activeMechanicPopupId].badgeDe}
+            </span>
+            <p style={{ margin: 0, lineHeight: 1.55, color: 'var(--text)' }}>
+              {lang === 'en'
+                ? MECHANIC_POPUPS[activeMechanicPopupId].bodyEn
+                : MECHANIC_POPUPS[activeMechanicPopupId].bodyDe}
+            </p>
+            <div
+              className="idle-inspector"
+              style={{ marginTop: 4 }}
+            >
+              <div className="idle-inspector-body" style={{ color: 'var(--text)' }}>
+                {lang === 'en'
+                  ? MECHANIC_POPUPS[activeMechanicPopupId].tipEn
+                  : MECHANIC_POPUPS[activeMechanicPopupId].tipDe}
+              </div>
+            </div>
+            <div className="stack-row" style={{ justifyContent: 'flex-end', marginTop: 4 }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setActiveMechanicPopupId(null)}
+              >
+                {lang === 'en' ? 'Got it!' : 'Verstanden!'}
+              </button>
             </div>
           </div>
         )}
