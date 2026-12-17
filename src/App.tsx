@@ -876,24 +876,17 @@ export function App() {
                   coinSkin={profile.cosmetics.coinSkin}
                   unlocks={getCoinUnlockState(profile.unlockedIds)}
                   lang={lang}
+                  onQuickRestart={runEnded ? handleQuickRestartInGame : undefined}
+                  quickRestartLabel={t.quickRestart}
                   runEndedControls={
                     runEnded ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={handleQuickRestartInGame}
-                        >
-                          {t.quickRestart}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          onClick={() => navigateTo('end')}
-                        >
-                          {t.endScreen}
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => navigateTo('end')}
+                      >
+                        {t.endScreen}
+                      </button>
                     ) : undefined
                   }
                   onResult={handleGameResult}
@@ -907,24 +900,17 @@ export function App() {
                   diceSkin={profile.cosmetics.diceSkin}
                   unlocks={getDiceUnlockState(profile.unlockedIds)}
                   lang={lang}
+                  onQuickRestart={runEnded ? handleQuickRestartInGame : undefined}
+                  quickRestartLabel={t.quickRestart}
                   runEndedControls={
                     runEnded ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={handleQuickRestartInGame}
-                        >
-                          {t.quickRestart}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          onClick={() => navigateTo('end')}
-                        >
-                          {t.endScreen}
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => navigateTo('end')}
+                      >
+                        {t.endScreen}
+                      </button>
                     ) : undefined
                   }
                   onResult={handleGameResult}
@@ -938,24 +924,17 @@ export function App() {
                   cardBack={profile.cosmetics.cardBack}
                   unlocks={getCardUnlockState(profile.unlockedIds)}
                   lang={lang}
+                  onQuickRestart={runEnded ? handleQuickRestartInGame : undefined}
+                  quickRestartLabel={t.quickRestart}
                   runEndedControls={
                     runEnded ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={handleQuickRestartInGame}
-                        >
-                          {t.quickRestart}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          onClick={() => navigateTo('end')}
-                        >
-                          {t.endScreen}
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => navigateTo('end')}
+                      >
+                        {t.endScreen}
+                      </button>
                     ) : undefined
                   }
                   onResult={handleGameResult}

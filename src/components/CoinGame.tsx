@@ -3,6 +3,7 @@ import { evaluateCoinSequence, formatOdds, formatPercent, getHeatLevel } from '.
 import type { Lang } from '../game/i18n'
 import type { CoinSide, CoinSkinId } from '../game/types'
 import { ProbabilityEmbers } from './ProbabilityEmbers'
+import { GameActionButton } from './GameActionButton'
 
 interface CoinGameProps {
   disabled: boolean
@@ -16,6 +17,8 @@ interface CoinGameProps {
   }
   lang?: Lang
   runEndedControls?: ReactNode
+  onQuickRestart?: () => void
+  quickRestartLabel?: string
   onResult: (result: {
     predictionLabel: string
     outcomeLabel: string
@@ -34,6 +37,8 @@ export function CoinGame({
   unlocks,
   lang = 'en',
   runEndedControls,
+  onQuickRestart,
+  quickRestartLabel,
   onResult,
 }: CoinGameProps) {
   const [mode, setMode] = useState<CoinMode>('1')
@@ -302,14 +307,14 @@ export function CoinGame({
         </span>
         <div className="stack-row">
           {runEndedControls}
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handlePlay}
+          <GameActionButton
+            playLabel={isEn ? 'Flip Coin' : 'Münze werfen'}
+            restartLabel={quickRestartLabel ?? (isEn ? 'Quick Restart' : 'Direkt neu starten')}
+            isRestart={disabled}
             disabled={disabled || !isValid}
-          >
-            {isEn ? 'Flip Coin' : 'Münze werfen'}
-          </button>
+            onPlay={handlePlay}
+            onRestart={onQuickRestart}
+          />
         </div>
       </div>
     </div>

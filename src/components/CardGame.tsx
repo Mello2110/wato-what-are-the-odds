@@ -20,6 +20,7 @@ import type {
   CardSuit,
 } from '../game/types'
 import { ProbabilityEmbers } from './ProbabilityEmbers'
+import { GameActionButton } from './GameActionButton'
 
 interface CardGameProps {
   disabled: boolean
@@ -33,6 +34,8 @@ interface CardGameProps {
   }
   lang?: Lang
   runEndedControls?: ReactNode
+  onQuickRestart?: () => void
+  quickRestartLabel?: string
   onResult: (result: {
     predictionLabel: string
     outcomeLabel: string
@@ -90,6 +93,8 @@ export function CardGame({
   unlocks,
   lang = 'en',
   runEndedControls,
+  onQuickRestart,
+  quickRestartLabel,
   onResult,
 }: CardGameProps) {
   const [betType, setBetType] = useState<CardBetType>('color')
@@ -373,14 +378,14 @@ export function CardGame({
         </span>
         <div className="stack-row">
           {runEndedControls}
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handlePlay}
+          <GameActionButton
+            playLabel={isEn ? 'Draw Card' : 'Karte ziehen'}
+            restartLabel={quickRestartLabel ?? (isEn ? 'Quick Restart' : 'Direkt neu starten')}
+            isRestart={disabled}
             disabled={disabled || !isValid}
-          >
-            {isEn ? 'Draw Card' : 'Karte ziehen'}
-          </button>
+            onPlay={handlePlay}
+            onRestart={onQuickRestart}
+          />
         </div>
       </div>
     </div>

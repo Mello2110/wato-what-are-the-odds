@@ -3,6 +3,7 @@ import { evaluateDiceRoll, formatOdds, formatPercent, getHeatLevel } from '../ga
 import type { Lang } from '../game/i18n'
 import type { DiceSides, DiceSkinId } from '../game/types'
 import { ProbabilityEmbers } from './ProbabilityEmbers'
+import { GameActionButton } from './GameActionButton'
 
 interface DiceGameProps {
   disabled: boolean
@@ -15,6 +16,8 @@ interface DiceGameProps {
   }
   lang?: Lang
   runEndedControls?: ReactNode
+  onQuickRestart?: () => void
+  quickRestartLabel?: string
   onResult: (result: {
     predictionLabel: string
     outcomeLabel: string
@@ -31,6 +34,8 @@ export function DiceGame({
   unlocks,
   lang = 'en',
   runEndedControls,
+  onQuickRestart,
+  quickRestartLabel,
   onResult,
 }: DiceGameProps) {
   const [sides, setSides] = useState<DiceSides>(6)
@@ -157,14 +162,14 @@ export function DiceGame({
         </span>
         <div className="stack-row">
           {runEndedControls}
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handlePlay}
+          <GameActionButton
+            playLabel={isEn ? 'Roll Dice' : 'Würfeln'}
+            restartLabel={quickRestartLabel ?? (isEn ? 'Quick Restart' : 'Direkt neu starten')}
+            isRestart={disabled}
             disabled={disabled || selectedValues.length === 0}
-          >
-            {isEn ? 'Roll Dice' : 'Würfeln'}
-          </button>
+            onPlay={handlePlay}
+            onRestart={onQuickRestart}
+          />
         </div>
       </div>
     </div>
