@@ -1506,12 +1506,12 @@ body {
 
 @media (min-width: 960px) {
   .app-shell {
-    max-width: 940px;
+    max-width: min(1240px, calc(100vw - 48px));
     padding: 28px 24px 52px;
   }
 
   .app-shell.app-shell-wide {
-    max-width: min(1380px, calc(100vw - 48px));
+    max-width: min(1600px, calc(100vw - 48px));
   }
 
   .modal-dialog {
@@ -1723,8 +1723,8 @@ body {
 
 .idle-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 420px;
-  gap: 22px;
+  grid-template-columns: minmax(0, 1fr) clamp(400px, 32vw, 480px);
+  gap: 24px;
   align-items: start;
 }
 
