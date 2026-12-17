@@ -1150,7 +1150,6 @@ body.obs-transparent {
   z-index: 120;
   pointer-events: none;
   will-change: transform;
-  transition: transform 0.03s linear;
 }
 
 .charm-cursor-layer.is-pressed svg {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CharmId } from '../game/types'
 import { CharmSvg } from './CharmIcons'
 
@@ -8,12 +8,9 @@ interface CharmCursorProps {
 }
 
 export function CharmCursor({ charm, reducedMotion }: CharmCursorProps) {
-  const [pos, setPos] = useState<{ x: number; y: number; visible: boolean }>({
-    x: -100,
-    y: -100,
-    visible: false,
-  })
+  const layerRef = useRef<HTMLDivElement | null>(null)
   const [pressed, setPressed] = useState(false)
+  const [visible, setVisible] = useState(false)
 
   useEffect(() => {
     if (charm === 'none') {
@@ -26,12 +23,39 @@ export function CharmCursor({ charm, reducedMotion }: CharmCursorProps) {
 
     document.documentElement.classList.add('has-charm-cursor')
 
+    let rafId = 0
+    let latestX = -100
+    let latestY = -100
+    let isShown = false
+
+    const applyTransform = () => {
+      rafId = 0
+      const el = layerRef.current
+      if (el) {
+        el.style.transform = `translate3d(${latestX}px, ${latestY}px, 0)`
+      }
+    }
+
     const onMove = (e: PointerEvent) => {
-      setPos({ x: e.clientX, y: e.clientY, visible: true })
+      latestX = e.clientX
+      latestY = e.clientY
+      if (!isShown) {
+        isShown = true
+        setVisible(true)
+      }
+      // Update DOM directly without React re-renders; coalesce per animation frame
+      if (layerRef.current) {
+        layerRef.current.style.transform = `translate3d(${latestX}px, ${latestY}px, 0)`
+      } else if (!rafId) {
+        rafId = window.requestAnimationFrame(applyTransform)
+      }
     }
     const onDown = () => setPressed(true)
     const onUp = () => setPressed(false)
-    const onLeave = () => setPos((p) => ({ ...p, visible: false }))
+    const onLeave = () => {
+      isShown = false
+      setVisible(false)
+    }
 
     window.addEventListener('pointermove', onMove, { passive: true })
     window.addEventListener('pointerdown', onDown, { passive: true })
@@ -39,6 +63,7 @@ export function CharmCursor({ charm, reducedMotion }: CharmCursorProps) {
     document.addEventListener('mouseleave', onLeave)
 
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
       document.documentElement.classList.remove('has-charm-cursor')
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerdown', onDown)
@@ -47,14 +72,12 @@ export function CharmCursor({ charm, reducedMotion }: CharmCursorProps) {
     }
   }, [charm])
 
-  if (charm === 'none' || !pos.visible) return null
+  if (charm === 'none' || !visible) return null
 
   return (
     <div
+      ref={layerRef}
       className={`charm-cursor-layer ${pressed && !reducedMotion ? 'is-pressed' : ''}`}
-      style={{
-        transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
-      }}
       aria-hidden="true"
     >
       <CharmSvg charm={charm} active={pressed} size={28} />
