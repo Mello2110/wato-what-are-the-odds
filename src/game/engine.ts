@@ -235,3 +235,55 @@ export function formatOdds(probability: number): string {
   }
   return `1 : ${Math.round(denom).toLocaleString('de-DE')}`
 }
+
+export interface RunRateMetrics {
+  totalBits: number
+  bitsPerMove: number
+  effectiveMoveProb: number
+}
+
+/**
+ * Calculates surprisal (bits) and per-move risk rate so 100% bets (0 bits, +1 move)
+ * visibly dilute the run's risk efficiency.
+ */
+export function calculateRunRate(probability: number, hitCount: number): RunRateMetrics {
+  if (hitCount <= 0) {
+    return { totalBits: 0, bitsPerMove: 0, effectiveMoveProb: 1 }
+  }
+  const clamped = Math.max(Math.min(probability, 1), 1e-300)
+  const totalBits = -Math.log2(clamped)
+  const bitsPerMove = totalBits / hitCount
+  const effectiveMoveProb = Math.pow(clamped, 1 / hitCount)
+  return { totalBits, bitsPerMove, effectiveMoveProb }
+}
+
+/**
+ * Fast Mulberry32 PRNG for high-throughput Idle simulations (keeps Classic mode on crypto.getRandomValues).
+ */
+export function createFastRng(seed = Date.now()): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const COMPACT_SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc']
+
+export function formatCompact(value: number, lang: 'de' | 'en' = 'de'): string {
+  if (!Number.isFinite(value)) return '∞'
+  const abs = Math.abs(value)
+  const sep = lang === 'de' ? ',' : '.'
+  if (abs < 1000) {
+    if (abs >= 100 || Number.isInteger(value)) return String(Math.round(value))
+    return value.toFixed(1).replace('.', sep)
+  }
+  const tier = Math.floor(Math.log10(abs) / 3)
+  if (tier < COMPACT_SUFFIXES.length) {
+    const scaled = value / Math.pow(10, tier * 3)
+    return `${scaled.toFixed(2).replace('.', sep)}${COMPACT_SUFFIXES[tier]}`
+  }
+  return value.toExponential(2).replace('.', sep)
+}

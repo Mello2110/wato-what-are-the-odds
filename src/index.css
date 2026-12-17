@@ -1684,3 +1684,167 @@ body {
     text-align: center;
   }
 }
+
+.prob-rate {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.prob-rate-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.idle-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  gap: 18px;
+  align-items: start;
+}
+
+.idle-main-col {
+  min-width: 0;
+}
+
+.idle-panel {
+  position: sticky;
+  top: 18px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.idle-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 10px;
+}
+
+.idle-stat-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+
+.idle-stat-value {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.idle-stat-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.idle-surge-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.idle-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.idle-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-hover), var(--accent-deep));
+  transition: width 0.15s linear;
+}
+
+.idle-tabs {
+  width: 100%;
+}
+
+.idle-tab-body {
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.idle-upgrade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.idle-upgrade-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+}
+
+.idle-upgrade-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.idle-upgrade-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.idle-lvl-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+}
+
+.idle-upgrade-desc {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.idle-buy-btn {
+  min-width: 74px;
+  padding: 8px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.idle-bot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+}
+
+@media (max-width: 960px) {
+  .idle-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .idle-panel {
+    position: static;
+  }
+
+  .idle-tab-body {
+    max-height: none;
+  }
+}
