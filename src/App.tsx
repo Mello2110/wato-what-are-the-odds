@@ -978,17 +978,17 @@ export function App() {
                   </p>
                 </div>
                 <div className="stack-row">
-                  <div className="seg-tabs" role="group" aria-label={lang === 'en' ? 'Game Mode' : 'Spielmodus'}>
+                  <div className="segmented" role="group" aria-label={lang === 'en' ? 'Game Mode' : 'Spielmodus'}>
                     <button
                       type="button"
-                      className={`seg-tab ${playMode === 'classic' ? 'active' : ''}`}
+                      className={`segmented-btn ${playMode === 'classic' ? 'active' : ''}`}
                       onClick={() => handleSwitchPlayMode('classic')}
                     >
                       Classic
                     </button>
                     <button
                       type="button"
-                      className={`seg-tab ${playMode === 'idle' ? 'active' : ''}`}
+                      className={`segmented-btn ${playMode === 'idle' ? 'active' : ''}`}
                       onClick={() => handleSwitchPlayMode('idle')}
                     >
                       Idle
@@ -1111,20 +1111,20 @@ export function App() {
                     </div>
                     <div className="stack-row">
                       <div
-                        className="seg-tabs"
+                        className="segmented"
                         role="group"
                         aria-label={lang === 'en' ? 'Game Mode' : 'Spielmodus'}
                       >
                         <button
                           type="button"
-                          className={`seg-tab ${playMode === 'classic' ? 'active' : ''}`}
+                          className={`segmented-btn ${playMode === 'classic' ? 'active' : ''}`}
                           onClick={() => handleSwitchPlayMode('classic')}
                         >
                           Classic
                         </button>
                         <button
                           type="button"
-                          className={`seg-tab ${playMode === 'idle' ? 'active' : ''}`}
+                          className={`segmented-btn ${playMode === 'idle' ? 'active' : ''}`}
                           onClick={() => handleSwitchPlayMode('idle')}
                         >
                           Idle

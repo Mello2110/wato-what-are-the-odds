@@ -349,12 +349,12 @@ export function IdlePanel({
 
       {/* Scalable Tabs */}
       {(hasAnyAutomation || hasStrategyTab || hasPrestigeTab) && (
-        <div className="seg-tabs idle-tabs" role="tablist">
+        <div className="segmented idle-tabs" role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'upgrades'}
-            className={`seg-tab ${tab === 'upgrades' ? 'active' : ''}`}
+            className={`segmented-btn ${tab === 'upgrades' ? 'active' : ''}`}
             onClick={() => setTab('upgrades')}
           >
             Upgrades
@@ -364,7 +364,7 @@ export function IdlePanel({
               type="button"
               role="tab"
               aria-selected={tab === 'automation'}
-              className={`seg-tab ${tab === 'automation' ? 'active' : ''}`}
+              className={`segmented-btn ${tab === 'automation' ? 'active' : ''}`}
               onClick={() => setTab('automation')}
             >
               Bots
@@ -375,7 +375,7 @@ export function IdlePanel({
               type="button"
               role="tab"
               aria-selected={tab === 'strategy'}
-              className={`seg-tab ${tab === 'strategy' ? 'active' : ''}`}
+              className={`segmented-btn ${tab === 'strategy' ? 'active' : ''}`}
               onClick={() => setTab('strategy')}
             >
               Build
@@ -386,7 +386,7 @@ export function IdlePanel({
               type="button"
               role="tab"
               aria-selected={tab === 'prestige'}
-              className={`seg-tab ${tab === 'prestige' ? 'active' : ''}`}
+              className={`segmented-btn ${tab === 'prestige' ? 'active' : ''}`}
               onClick={() => setTab('prestige')}
             >
               Prestige

@@ -1791,6 +1791,12 @@ body {
   width: 100%;
 }
 
+.idle-tabs .segmented-btn {
+  flex: 1;
+  text-align: center;
+  padding: 7px 10px;
+}
+
 .idle-tab-body {
   max-height: 360px;
   overflow-y: auto;
