@@ -7,11 +7,14 @@ export type IdleUpgradeId =
   | 'shardAmp'
   | 'consolation'
   | 'autoRestart'
+  | 'restartSpeed'
   | 'missShield'
+  | 'streakMomentum'
   | 'coinBot'
   | 'diceBot'
   | 'cardBot'
   | 'rateTuner'
+  | 'critChance'
   | 'offlineCap'
 
 export interface UpgradeRequirement {
@@ -79,12 +82,28 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     ],
     nameDe: 'Auto-Restart',
     nameEn: 'Auto-Restart',
-    descDe: 'Breakpoint: Startet nach einem Miss automatisch neu.',
-    descEn: 'Breakpoint: Automatically starts a new run on miss.',
+    descDe: 'Breakpoint: Startet nach einem Miss automatisch neu (2,0s).',
+    descEn: 'Breakpoint: Automatically restarts after a miss (2.0s).',
     detailDe:
-      'Der erste große Wendepunkt: Du musst nach einem Fehlversuch nicht mehr manuell neu starten – ideale Vorbereitung für Bots.',
+      'Der erste große Wendepunkt: Nach einem Fehlversuch läuft ein kurzer Timer (2,0s) ab und startet automatisch den nächsten Run.',
     detailEn:
-      'The first major breakpoint: runs restart automatically after a miss, paving the way for bots.',
+      'The first major breakpoint: after a miss, a short timer (2.0s) counts down and automatically starts the next run.',
+  },
+  {
+    id: 'restartSpeed',
+    category: 'automation',
+    maxLevel: 10,
+    baseCost: 60,
+    costScale: 1.65,
+    requires: [{ id: 'autoRestart', minLevel: 1 }],
+    nameDe: 'Turbo-Restart',
+    nameEn: 'Turbo Restart',
+    descDe: 'Beschleunigt den Auto-Restart (von 2,0s bis auf 0,1s).',
+    descEn: 'Accelerates Auto-Restart delay (from 2.0s down to 0.1s).',
+    detailDe:
+      'Verkürzt die Wartezeit zwischen Miss und Neustart um ~28 % pro Stufe – essenziell für schnellen Bot-Durchsatz.',
+    detailEn:
+      'Cuts the delay between miss and restart by ~28% per level—essential for high bot throughput.',
   },
   {
     id: 'coinBot',
@@ -117,6 +136,22 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
       'Rettet deine aktuelle Run-Wahrscheinlichkeit bei einem Fehlversuch. Macht risikoreiche Bot-Strategien (Greedy) erst richtig stark.',
     detailEn:
       'Saves your cumulative probability when a miss occurs. Unlocks the true power of Greedy bot strategies.',
+  },
+  {
+    id: 'streakMomentum',
+    category: 'core',
+    maxLevel: 10,
+    baseCost: 180,
+    costScale: 1.85,
+    requires: [{ id: 'coinBot', minLevel: 2 }],
+    nameDe: 'Streak-Resonanz',
+    nameEn: 'Streak Resonance',
+    descDe: '+6 % Extra-Shards pro Treffer in deiner aktiven Serie.',
+    descEn: '+6% extra Shards per hit in your active streak.',
+    detailDe:
+      'Skaliert lange Gewinnserien extrem stark nach oben. Harmoniert perfekt mit Fehltritt-Schild und sicherer Bot-Taktik.',
+    detailEn:
+      'Scales long winning streaks dramatically. Synergizes with Miss Shield and Safe/Balanced bots.',
   },
   {
     id: 'diceBot',
@@ -152,6 +187,22 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
       'Schaltet die Bot-Taktik „Rate-Tuner“ frei und lädt bei ≥ 1,8 bit/Zug die Rate-Surge-Leiste auf – bei 100 % gibt es einen starken Zeit-Multiplikator!',
     detailEn:
       'Unlocks the Rate-Tuner bot strategy and charges Rate Surge at ≥ 1.8 bit/move for a powerful timed shard multiplier!',
+  },
+  {
+    id: 'critChance',
+    category: 'strategy',
+    maxLevel: 10,
+    baseCost: 750,
+    costScale: 1.95,
+    requires: [{ id: 'diceBot', minLevel: 2 }],
+    nameDe: 'Kritischer Treffer',
+    nameEn: 'Critical Hit',
+    descDe: '+3 % Chance pro Stufe auf doppelte Shards & 2× Surge-Ladung.',
+    descEn: '+3% chance per level for 2× Shards & 2× Surge charge.',
+    detailDe:
+      'Jeder Treffer hat eine Chance auf einen kritischen Durchbruch (2× Shards und doppelte Rate-Surge-Ladung).',
+    detailEn:
+      'Every hit has a chance for a critical breakthrough (2× Shards and double Rate Surge charge).',
   },
   {
     id: 'cardBot',
@@ -304,6 +355,7 @@ export interface IdleState {
   currentHits: number
   currentStreakShards: number
   runEnded: boolean
+  autoRestartTimerLeft: number
   bestIdleProbability: number | null
   bestIdleRate: number
   upgrades: Record<IdleUpgradeId, number>
@@ -330,17 +382,21 @@ export function createInitialIdleState(nowMs = Date.now()): IdleState {
     currentHits: 0,
     currentStreakShards: 0,
     runEnded: false,
+    autoRestartTimerLeft: 0,
     bestIdleProbability: null,
     bestIdleRate: 0,
     upgrades: {
       shardAmp: 0,
       consolation: 0,
       autoRestart: 0,
+      restartSpeed: 0,
       missShield: 0,
+      streakMomentum: 0,
       coinBot: 0,
       diceBot: 0,
       cardBot: 0,
       rateTuner: 0,
+      critChance: 0,
       offlineCap: 0,
     },
     bots: {
@@ -450,6 +506,10 @@ export function getPrestigeMultiplier(paradoxCores: number): number {
   return 1 + paradoxCores * 0.35
 }
 
+export function getAutoRestartDelaySec(restartSpeedLevel: number): number {
+  return Math.max(0.1, 2.0 * Math.pow(0.72, restartSpeedLevel))
+}
+
 function getShieldCooldownSec(level: number, charm: CharmId): number {
   if (level <= 0) return Infinity
   return Math.max(4, (24 - level * 1.8) * getCharmBonus(charm).shieldCdMult)
@@ -460,16 +520,10 @@ function applySingleStepToState(
   stepProbability: number,
   hit: boolean,
   charm: CharmId,
-): { shardsGained: number; shielded: boolean } {
+  critRoll = 1,
+): { shardsGained: number; shielded: boolean; crit: boolean } {
   if (state.runEnded) {
-    if (state.upgrades.autoRestart > 0) {
-      state.runEnded = false
-      state.currentProbability = 1
-      state.currentHits = 0
-      state.currentStreakShards = 0
-    } else {
-      return { shardsGained: 0, shielded: false }
-    }
+    return { shardsGained: 0, shielded: false, crit: false }
   }
 
   const stepBits = stepProbability >= 1 ? 0 : -Math.log2(Math.max(stepProbability, 1e-12))
@@ -478,6 +532,9 @@ function applySingleStepToState(
     state.currentProbability *= stepProbability
     state.currentHits += 1
     state.totalHits += 1
+
+    const critProb = Math.min(0.3, state.upgrades.critChance * 0.03)
+    const isCrit = critRoll < critProb
 
     const rateInfo = calculateRunRate(state.currentProbability, state.currentHits)
     if (state.currentHits >= 3 && rateInfo.bitsPerMove > state.bestIdleRate) {
@@ -491,7 +548,8 @@ function applySingleStepToState(
     }
 
     if (state.upgrades.rateTuner > 0 && rateInfo.bitsPerMove >= 1.8 && state.rateSurgeActiveLeft <= 0) {
-      state.rateSurgeCharge = Math.min(1, state.rateSurgeCharge + 0.08 * rateInfo.bitsPerMove)
+      const surgeStep = 0.08 * rateInfo.bitsPerMove * (isCrit ? 2 : 1)
+      state.rateSurgeCharge = Math.min(1, state.rateSurgeCharge + surgeStep)
       if (state.rateSurgeCharge >= 1) {
         state.rateSurgeCharge = 0
         state.rateSurgeActiveLeft = 8 + state.upgrades.rateTuner * 0.8
@@ -507,21 +565,23 @@ function applySingleStepToState(
       state.upgrades.rateTuner,
       state.rateSurgeActiveLeft > 0,
     )
-    const streakBonus = 1 + Math.min(4, state.currentHits * 0.12)
+    const perHitStreakSlope = 0.12 + state.upgrades.streakMomentum * 0.06
+    const streakBonus = 1 + Math.min(8, state.currentHits * perHitStreakSlope)
+    const critMult = isCrit ? 2 : 1
 
-    const gained = stepBits * 3 * ampMult * prestigeMult * charmShard * rateMult * streakBonus
+    const gained = stepBits * 3 * ampMult * prestigeMult * charmShard * rateMult * streakBonus * critMult
     state.shards += gained
     state.totalShardsThisPrestige += gained
     state.lifetimeShards += gained
     state.currentStreakShards += gained
-    return { shardsGained: gained, shielded: false }
+    return { shardsGained: gained, shielded: false, crit: isCrit }
   }
 
   if (state.upgrades.missShield > 0 && state.shieldReady) {
     state.shieldReady = false
     state.shieldCooldownLeft = getShieldCooldownSec(state.upgrades.missShield, charm)
     state.lastShieldSaveAt = Date.now()
-    return { shardsGained: 0, shielded: true }
+    return { shardsGained: 0, shielded: true, crit: false }
   }
 
   state.runsCompleted += 1
@@ -533,15 +593,10 @@ function applySingleStepToState(
     state.lifetimeShards += consolationShards
   }
 
-  if (state.upgrades.autoRestart > 0) {
-    state.currentProbability = 1
-    state.currentHits = 0
-    state.currentStreakShards = 0
-    state.runEnded = false
-  } else {
-    state.runEnded = true
-  }
-  return { shardsGained: consolationShards, shielded: false }
+  state.runEnded = true
+  state.autoRestartTimerLeft =
+    state.upgrades.autoRestart > 0 ? getAutoRestartDelaySec(state.upgrades.restartSpeed) : 0
+  return { shardsGained: consolationShards, shielded: false, crit: false }
 }
 
 export function performManualIdlePlay(
@@ -549,11 +604,17 @@ export function performManualIdlePlay(
   stepProbability: number,
   hit: boolean,
   charm: CharmId,
-): { nextState: IdleState; shardsGained: number; shielded: boolean } {
+): { nextState: IdleState; shardsGained: number; shielded: boolean; crit: boolean } {
   const next: IdleState = structuredClone(prev)
-  const { shardsGained, shielded } = applySingleStepToState(next, stepProbability, hit, charm)
+  const { shardsGained, shielded, crit } = applySingleStepToState(
+    next,
+    stepProbability,
+    hit,
+    charm,
+    Math.random(),
+  )
   next.lastTickAt = Date.now()
-  return { nextState: next, shardsGained, shielded }
+  return { nextState: next, shardsGained, shielded, crit }
 }
 
 export function restartIdleRun(prev: IdleState): IdleState {
@@ -563,6 +624,7 @@ export function restartIdleRun(prev: IdleState): IdleState {
     currentHits: 0,
     currentStreakShards: 0,
     runEnded: false,
+    autoRestartTimerLeft: 0,
   }
 }
 
@@ -624,6 +686,17 @@ export function tickIdleState(
     next.rateSurgeActiveLeft = Math.max(0, next.rateSurgeActiveLeft - deltaSeconds)
   }
 
+  // Auto-Restart countdown (scaled by restartSpeed)
+  if (next.runEnded && next.upgrades.autoRestart > 0) {
+    next.autoRestartTimerLeft = Math.max(0, next.autoRestartTimerLeft - deltaSeconds)
+    if (next.autoRestartTimerLeft <= 0) {
+      next.runEnded = false
+      next.currentProbability = 1
+      next.currentHits = 0
+      next.currentStreakShards = 0
+    }
+  }
+
   let tickShards = 0
   const botEntries: [GameId, IdleUpgradeId][] = [
     ['coin', 'coinBot'],
@@ -651,9 +724,24 @@ export function tickIdleState(
 
     if (stepsDue <= MAX_SIM_STEPS_PER_BOT_TICK) {
       for (let i = 0; i < stepsDue; i++) {
-        if (next.runEnded && next.upgrades.autoRestart <= 0) break
+        if (next.runEnded) {
+          if (next.upgrades.autoRestart > 0 && next.autoRestartTimerLeft <= 0) {
+            next.runEnded = false
+            next.currentProbability = 1
+            next.currentHits = 0
+            next.currentStreakShards = 0
+          } else {
+            break
+          }
+        }
         const hit = rng() < stepProb
-        const { shardsGained, shielded } = applySingleStepToState(next, stepProb, hit, charm)
+        const { shardsGained, shielded, crit } = applySingleStepToState(
+          next,
+          stepProb,
+          hit,
+          charm,
+          rng(),
+        )
         tickShards += shardsGained
         bot.totalRuns = (bot.totalRuns ?? 0) + 1
         bot.lastHit = hit || shielded
@@ -661,7 +749,9 @@ export function tickIdleState(
         bot.lastOutcome = shielded
           ? 'Shield!'
           : hit
-            ? `${Math.round(stepProb * 100)}% Hit`
+            ? crit
+              ? `CRIT ${Math.round(stepProb * 100)}%`
+              : `${Math.round(stepProb * 100)}% Hit`
             : 'Miss'
       }
     } else {

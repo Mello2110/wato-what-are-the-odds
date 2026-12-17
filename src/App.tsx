@@ -470,7 +470,7 @@ export function App() {
     hit: boolean
   }) => {
     if (playMode === 'idle') {
-      const { nextState, shardsGained, shielded } = performManualIdlePlay(
+      const { nextState, shardsGained, shielded, crit } = performManualIdlePlay(
         idleState,
         res.stepProbability,
         res.hit,
@@ -496,7 +496,7 @@ export function App() {
         outcomeLabel: shielded
           ? `${res.outcomeLabel} (🛡️ ${lang === 'en' ? 'Shield saved!' : 'Schild gerettet!'})`
           : shardsGained > 0
-            ? `${res.outcomeLabel} (+${formatCompact(shardsGained, lang)} Shards)`
+            ? `${res.outcomeLabel} (${crit ? '⚡ CRIT! ' : ''}+${formatCompact(shardsGained, lang)} Shards)`
             : res.outcomeLabel,
       })
       return
@@ -1107,7 +1107,12 @@ export function App() {
                       <h1 className="h1" style={{ fontSize: 23, marginBottom: 2 }}>
                         {GAME_TITLES[lang][activeGame]}
                       </h1>
-                      <p className="subtitle">{t.moveLabel(effectiveMoveCount)}</p>
+                      <p className="subtitle">
+                        {t.moveLabel(effectiveMoveCount)}
+                        {isIdle && effectiveRunEnded && idleState.upgrades.autoRestart > 0
+                          ? ` · Auto-Restart in ${idleState.autoRestartTimerLeft.toFixed(1)}s`
+                          : ''}
+                      </p>
                     </div>
                     <div className="stack-row">
                       <div
