@@ -12,7 +12,19 @@ export type CompanionId =
   | 'nova'
   | 'fortuna'
 
-export type AscentPerkId = 'slot_2' | 'quantum_coin' | 'headstart_bot' | 'slot_3'
+export type AscentPerkId =
+  | 'slot_2'
+  | 'quantum_coin'
+  | 'headstart_bot'
+  | 'instant_flow_keep'
+  | 'aura_amplifier'
+  | 'offline_mastery'
+  | 'shield_battery'
+  | 'dice_headstart'
+  | 'core_magnet'
+  | 'slot_3'
+
+export type ChallengeId = 'no_shield' | 'high_risk_only' | 'minimalist' | 'tax_gauntlet'
 
 export interface CompanionDef {
   id: CompanionId
@@ -246,8 +258,8 @@ export const ASCENT_PERKS: AscentPerkDef[] = [
     costCores: 2,
     nameDe: 'Quanten-Münze',
     nameEn: 'Quantum Coin',
-    descDe: 'Startet jeden Ascent mit 2×/3× Münz-Kombo & +50 % Münz-Shards.',
-    descEn: 'Start every Ascent with 2×/3× Coin Combo & +50% Coin Shards.',
+    descDe: 'Startet jeden Ascent mit 2×/3× Münz-Kombo & +25 % manuellen Shards.',
+    descEn: 'Start every Ascent with 2×/3× Coin Combo & +25% manual Shards.',
   },
   {
     id: 'headstart_bot',
@@ -258,13 +270,120 @@ export const ASCENT_PERKS: AscentPerkDef[] = [
     descEn: 'After every Ascent, your Coin Machine starts online at Lv. 1!',
   },
   {
+    id: 'instant_flow_keep',
+    costCores: 3,
+    nameDe: 'Permanenter Sofort-Flow',
+    nameEn: 'Permanent Instant Flow',
+    descDe: 'Behält 1-Klick-Sofort-Flow dauerhaft über alle Ascents & Challenges.',
+    descEn: 'Keeps 1-Click Instant Flow permanently across all Ascents & Challenges.',
+  },
+  {
+    id: 'aura_amplifier',
+    costCores: 4,
+    requires: 'quantum_coin',
+    nameDe: 'Odds-Aura-Verstärker',
+    nameEn: 'Odds Aura Amplifier',
+    descDe: 'Deine manuelle Tisch-Odds-Aura skaliert +25 % stärker auf alle Automaten!',
+    descEn: 'Your manual Table Odds Aura scales +25% stronger on all machines!',
+  },
+  {
+    id: 'offline_mastery',
+    costCores: 4,
+    requires: 'headstart_bot',
+    nameDe: 'Langzeit-Tresor (24h)',
+    nameEn: 'Long-Term Vault (24h)',
+    descDe: 'Erhöht Offline-Limit von 8h auf 24h & gibt +20 % Offline-Effizienz.',
+    descEn: 'Extends offline cap from 8h to 24h & grants +20% offline efficiency.',
+  },
+  {
+    id: 'shield_battery',
+    costCores: 5,
+    requires: 'aura_amplifier',
+    nameDe: 'Schild-Dynamo',
+    nameEn: 'Shield Dynamo',
+    descDe: 'Jeder CRIT deiner Automaten verkürzt den Schild-Cooldown um -1,5s.',
+    descEn: 'Every machine CRIT cuts your Miss Shield cooldown by -1.5s.',
+  },
+  {
+    id: 'dice_headstart',
+    costCores: 6,
+    requires: 'headstart_bot',
+    nameDe: 'Würfel-Startpaket',
+    nameEn: 'Dice Headstart',
+    descDe: 'Startet jeden Ascent mit freigeschaltetem Würfel-Tisch & 500 Start-Shards.',
+    descEn: 'Start every Ascent with Dice Table unlocked & 500 starter Shards.',
+  },
+  {
+    id: 'core_magnet',
+    costCores: 7,
+    requires: 'offline_mastery',
+    nameDe: 'Paradox-Magnet',
+    nameEn: 'Paradox Magnet',
+    descDe: '+20 % mehr Paradox-Kerne aus deinen Lifetime-Shards.',
+    descEn: '+20% more Paradox Cores from your lifetime Shards.',
+  },
+  {
     id: 'slot_3',
-    costCores: 8,
+    costCores: 10,
     requires: 'slot_2',
     nameDe: '3. Begleiter-Slot',
     nameEn: '3rd Companion Slot',
     descDe: 'Endgame-Power: 3 Begleiter gleichzeitig für verrückte Kombo-Builds!',
     descEn: 'Endgame power: 3 Companions at once for wild combo builds!',
+  },
+]
+
+export interface AscentChallengeDef {
+  id: ChallengeId
+  goalShards: number
+  nameDe: string
+  nameEn: string
+  ruleDe: string
+  ruleEn: string
+  rewardDe: string
+  rewardEn: string
+}
+
+export const ASCENT_CHALLENGES: AscentChallengeDef[] = [
+  {
+    id: 'no_shield',
+    goalShards: 100_000,
+    nameDe: 'Ohne Sicherheitsnetz',
+    nameEn: 'No Safety Net',
+    ruleDe: 'Fehltritt-Schild ist im gesamten Run deaktiviert.',
+    ruleEn: 'Miss Shield is disabled for the entire run.',
+    rewardDe: 'Dauerhaft: Odds-Aura +20 % stärker!',
+    rewardEn: 'Permanent: Odds Aura +20% stronger!',
+  },
+  {
+    id: 'high_risk_only',
+    goalShards: 250_000,
+    nameDe: 'Hochrisiko-Gebot',
+    nameEn: 'High-Risk Oath',
+    ruleDe: 'Manuelle Wetten mit > 25 % Chance geben 0 Shards.',
+    ruleEn: 'Manual bets with > 25% chance yield 0 Shards.',
+    rewardDe: 'Dauerhaft: Odds-Aura-Cap steigt auf ×6,5!',
+    rewardEn: 'Permanent: Odds Aura cap rises to ×6.5!',
+  },
+  {
+    id: 'minimalist',
+    goalShards: 150_000,
+    nameDe: 'Minimalist',
+    nameEn: 'Minimalist',
+    ruleDe: 'Nur Münz- & Würfel-Automat erlaubt (höhere Automaten gesperrt).',
+    ruleEn: 'Only Coin & Dice Automatons allowed (higher machines locked).',
+    rewardDe: 'Dauerhaft: +15 % Offline-Effizienz!',
+    rewardEn: 'Permanent: +15% Offline efficiency!',
+  },
+  {
+    id: 'tax_gauntlet',
+    goalShards: 500_000,
+    nameDe: 'Steuer-Marathon',
+    nameEn: 'Tax Gauntlet',
+    ruleDe: 'Dauerhafte -35 % Steuer auf alle Shards (nicht freikaufbar).',
+    ruleEn: 'Permanent -35% tax on all Shards (cannot be bribed).',
+    rewardDe: 'Dauerhaft: Alle Automaten +25 % Shards!',
+    rewardEn: 'Permanent: All machines +25% Shards!',
   },
 ]
 

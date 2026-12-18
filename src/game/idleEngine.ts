@@ -1,7 +1,9 @@
 import {
+  ASCENT_CHALLENGES,
   ASCENT_PERKS,
   getActiveSynergies,
   type AscentPerkId,
+  type ChallengeId,
   type CompanionId,
 } from './companions'
 import { calculateRunRate } from './engine'
@@ -61,7 +63,7 @@ export const TOWER_DEFS: TowerDef[] = [
     id: 'dice',
     upgradeId: 'diceBot',
     era: 'velvet',
-    basePayout: 7,
+    basePayout: 14,
     baseIntervalSec: 2.6,
     nameDe: 'Würfel-Automat',
     nameEn: 'Dice Automaton',
@@ -72,7 +74,7 @@ export const TOWER_DEFS: TowerDef[] = [
     id: 'card',
     upgradeId: 'cardBot',
     era: 'velvet',
-    basePayout: 18,
+    basePayout: 85,
     baseIntervalSec: 3.2,
     nameDe: 'Karten-Mischer',
     nameEn: 'Card Shuffler',
@@ -83,7 +85,7 @@ export const TOWER_DEFS: TowerDef[] = [
     id: 'roulette',
     upgradeId: 'rouletteBot',
     era: 'gold',
-    basePayout: 55,
+    basePayout: 650,
     baseIntervalSec: 3.8,
     nameDe: 'Roulette-Kessel',
     nameEn: 'Roulette Wheel',
@@ -94,7 +96,7 @@ export const TOWER_DEFS: TowerDef[] = [
     id: 'lotto',
     upgradeId: 'lottoBot',
     era: 'gold',
-    basePayout: 190,
+    basePayout: 6200,
     baseIntervalSec: 4.5,
     nameDe: 'Lotto-Trommel',
     nameEn: 'Lotto Drum',
@@ -105,7 +107,7 @@ export const TOWER_DEFS: TowerDef[] = [
     id: 'oracle',
     upgradeId: 'oracleBot',
     era: 'cosmic',
-    basePayout: 750,
+    basePayout: 75000,
     baseIntervalSec: 5.2,
     nameDe: 'Quanten-Orakel',
     nameEn: 'Quantum Oracle',
@@ -143,7 +145,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   // Coin Milestones
   {
     id: 'coin_oil',
-    cost: 650,
+    cost: 2200,
     icon: 'coin',
     kind: 'milestone',
     targetTower: 'coin',
@@ -155,7 +157,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   },
   {
     id: 'coin_turbo',
-    cost: 12000,
+    cost: 65000,
     icon: 'coin',
     kind: 'milestone',
     targetTower: 'coin',
@@ -168,7 +170,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   // Dice Milestones
   {
     id: 'dice_loaded',
-    cost: 2800,
+    cost: 28000,
     icon: 'dice',
     kind: 'milestone',
     targetTower: 'dice',
@@ -180,7 +182,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   },
   {
     id: 'dice_tower',
-    cost: 45000,
+    cost: 900000,
     icon: 'dice',
     kind: 'milestone',
     targetTower: 'dice',
@@ -193,7 +195,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   // Card Milestones
   {
     id: 'card_gold_deck',
-    cost: 9500,
+    cost: 320000,
     icon: 'card',
     kind: 'milestone',
     targetTower: 'card',
@@ -205,7 +207,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   },
   {
     id: 'card_croupier',
-    cost: 160000,
+    cost: 12000000,
     icon: 'card',
     kind: 'milestone',
     targetTower: 'card',
@@ -218,7 +220,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   // Roulette Milestones
   {
     id: 'roulette_ivory',
-    cost: 35000,
+    cost: 4500000,
     icon: 'roulette',
     kind: 'milestone',
     targetTower: 'roulette',
@@ -230,7 +232,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   },
   {
     id: 'roulette_double_zero',
-    cost: 550000,
+    cost: 160000000,
     icon: 'roulette',
     kind: 'milestone',
     targetTower: 'roulette',
@@ -243,7 +245,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   // Lotto Milestones
   {
     id: 'lotto_superzahl',
-    cost: 180000,
+    cost: 80000000,
     icon: 'lotto',
     kind: 'milestone',
     targetTower: 'lotto',
@@ -256,7 +258,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   // Oracle Milestones
   {
     id: 'oracle_singularity',
-    cost: 1200000,
+    cost: 1500000000,
     icon: 'oracle',
     kind: 'milestone',
     targetTower: 'oracle',
@@ -269,7 +271,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   // Cross-Tower Synergies (Cookie-Clicker Style!)
   {
     id: 'syn_coin_dice',
-    cost: 1800,
+    cost: 8500,
     icon: 'synergy',
     kind: 'synergy',
     nameDe: 'Synergie: Münz-Kaskade',
@@ -280,7 +282,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   },
   {
     id: 'syn_dice_card',
-    cost: 6200,
+    cost: 110000,
     icon: 'synergy',
     kind: 'synergy',
     nameDe: 'Synergie: Salon-Taktik',
@@ -291,7 +293,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   },
   {
     id: 'syn_roulette_all',
-    cost: 28000,
+    cost: 1500000,
     icon: 'synergy',
     kind: 'synergy',
     nameDe: 'Synergie: Casino-Netzwerk',
@@ -302,7 +304,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   },
   {
     id: 'syn_lotto_crit',
-    cost: 120000,
+    cost: 25000000,
     icon: 'bolt',
     kind: 'synergy',
     nameDe: 'Synergie: Jackpot-Resonanz',
@@ -313,7 +315,7 @@ export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
   },
   {
     id: 'syn_oracle_all',
-    cost: 750000,
+    cost: 480000000,
     icon: 'synergy',
     kind: 'synergy',
     nameDe: 'Synergie: Quanten-Verschränkung',
@@ -424,17 +426,17 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     stage: 1,
     category: 'core',
     maxLevel: 10,
-    baseCost: 80,
-    costScale: 1.8,
+    baseCost: 120,
+    costScale: 2.15,
     requires: [{ id: 'autoRestart', minLevel: 1 }],
     nameDe: 'Omis Kaffeekränzchen',
     nameEn: "Omi's Tea Circle",
-    descDe: 'Jede freigeschaltete Errungenschaft gibt +5 % Shards pro Stufe.',
-    descEn: 'Each unlocked achievement grants +5% Shards per level.',
+    descDe: 'Jede freigeschaltete Errungenschaft gibt +1,2 % Shards pro Stufe.',
+    descEn: 'Each unlocked achievement grants +1.2% Shards per level.',
     detailDe:
-      'Wandelt Omis gesammelte Erfolge (Karma) in einen globalen Multiplikator für Tisch & Maschinen um.',
+      'Wandelt Omis gesammelte Erfolge (Karma) in einen ausgewogenen globalen Multiplikator um.',
     detailEn:
-      "Converts Omi's unlocked achievements (Karma) into a global multiplier for table & machines.",
+      "Converts Omi's unlocked achievements (Karma) into a balanced global multiplier.",
   },
   {
     id: 'unlockDice',
@@ -458,9 +460,9 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     id: 'coinBot',
     stage: 2,
     category: 'automation',
-    maxLevel: 30,
+    maxLevel: 40,
     baseCost: 150,
-    costScale: 1.72,
+    costScale: 1.55,
     requires: [{ id: 'unlockDice', minLevel: 1 }],
     nameDe: 'Münz-Automat',
     nameEn: 'Coin Automaton',
@@ -544,9 +546,9 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     id: 'diceBot',
     stage: 3,
     category: 'automation',
-    maxLevel: 30,
-    baseCost: 580,
-    costScale: 1.78,
+    maxLevel: 40,
+    baseCost: 2000,
+    costScale: 1.58,
     requires: [
       { id: 'coinBot', minLevel: 3 },
       { id: 'missShield', minLevel: 1 },
@@ -598,9 +600,9 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     id: 'cardBot',
     stage: 3,
     category: 'automation',
-    maxLevel: 30,
-    baseCost: 1800,
-    costScale: 1.85,
+    maxLevel: 40,
+    baseCost: 25000,
+    costScale: 1.6,
     requires: [
       { id: 'unlockCard', minLevel: 1 },
       { id: 'diceBot', minLevel: 3 },
@@ -619,9 +621,9 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     id: 'rouletteBot',
     stage: 3,
     category: 'automation',
-    maxLevel: 30,
-    baseCost: 7500,
-    costScale: 1.82,
+    maxLevel: 40,
+    baseCost: 350000,
+    costScale: 1.62,
     requires: [{ id: 'cardBot', minLevel: 2 }],
     nameDe: 'Roulette-Kessel',
     nameEn: 'Roulette Wheel',
@@ -636,9 +638,9 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     id: 'lottoBot',
     stage: 3,
     category: 'automation',
-    maxLevel: 30,
-    baseCost: 38000,
-    costScale: 1.86,
+    maxLevel: 40,
+    baseCost: 6000000,
+    costScale: 1.65,
     requires: [{ id: 'rouletteBot', minLevel: 2 }],
     nameDe: 'Lotto-Trommel',
     nameEn: 'Lotto Drum',
@@ -653,9 +655,9 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     id: 'oracleBot',
     stage: 3,
     category: 'automation',
-    maxLevel: 30,
-    baseCost: 240000,
-    costScale: 1.9,
+    maxLevel: 40,
+    baseCost: 120000000,
+    costScale: 1.68,
     requires: [{ id: 'lottoBot', minLevel: 2 }],
     nameDe: 'Quanten-Orakel',
     nameEn: 'Quantum Oracle',
@@ -1187,7 +1189,10 @@ export interface IdleState {
   totalShardsThisPrestige: number
   lifetimeShards: number
   paradoxCores: number
+  lifetimeCoresClaimed: number
   ascentsCount: number
+  activeChallengeId: ChallengeId | null
+  completedChallenges: ChallengeId[]
   runsCompleted: number
   totalHits: number
   bestIdleProbability: number | null
@@ -1239,7 +1244,10 @@ export function createInitialIdleState(nowMs = Date.now()): IdleState {
     totalShardsThisPrestige: 0,
     lifetimeShards: 0,
     paradoxCores: 0,
+    lifetimeCoresClaimed: 0,
     ascentsCount: 0,
+    activeChallengeId: null,
+    completedChallenges: [],
     runsCompleted: 0,
     totalHits: 0,
     bestIdleProbability: null,
@@ -1298,6 +1306,12 @@ export function createInitialIdleState(nowMs = Date.now()): IdleState {
       slot_2: false,
       quantum_coin: false,
       headstart_bot: false,
+      instant_flow_keep: false,
+      aura_amplifier: false,
+      offline_mastery: false,
+      shield_battery: false,
+      dice_headstart: false,
+      core_magnet: false,
       slot_3: false,
     },
     equippedCompanions: [],
@@ -1335,6 +1349,16 @@ export function getCurrentEra(state: IdleState): IdleEra {
 }
 
 export function isUpgradeUnlocked(state: IdleState, def: IdleUpgradeDef): boolean {
+  // Challenge "minimalist": only Coin & Dice Automatons allowed
+  if (
+    state.activeChallengeId === 'minimalist' &&
+    (def.id === 'cardBot' ||
+      def.id === 'rouletteBot' ||
+      def.id === 'lottoBot' ||
+      def.id === 'oracleBot')
+  ) {
+    return false
+  }
   if (state.upgrades[def.id] > 0) return true
   return def.requires.every((req) => state.upgrades[req.id] >= req.minLevel)
 }
@@ -1443,10 +1467,17 @@ export function buyAscentPerk(prev: IdleState, perkId: AscentPerkId): IdleState 
   if (perkId === 'headstart_bot' && next.upgrades.coinBot === 0) {
     next.upgrades.coinBot = 1
   }
+  if (perkId === 'instant_flow_keep' && next.upgrades.autoRestart === 0) {
+    next.upgrades.autoRestart = 1
+  }
+  if (perkId === 'dice_headstart' && next.upgrades.unlockDice === 0) {
+    next.upgrades.unlockDice = 1
+  }
   return next
 }
 
 export function getTaxCrisisMultiplier(state: IdleState): number {
+  if (state.activeChallengeId === 'tax_gauntlet') return 0.65
   if (state.taxCrisis.defeated) return 1.15
   if (!state.taxCrisis.active) return 1
   const remaining = state.taxCrisis.proofs.filter((done) => !done).length
@@ -1464,8 +1495,27 @@ export function getPaparazziRateMultiplier(state: IdleState): number {
 
 export function getKarmaMultiplier(state: IdleState): number {
   if (state.upgrades.karmaBoost <= 0) return 1
-  const base = 1 + state.unlockedAchievements.length * 0.05 * state.upgrades.karmaBoost
+  // Balanced +1.2% per achievement per level (prevents early-game runaway scaling)
+  const base = 1 + state.unlockedAchievements.length * 0.012 * state.upgrades.karmaBoost
   return state.equippedCompanions.includes('fortuna') ? 1 + (base - 1) * 2 : base
+}
+
+/**
+ * Option A: Permanent Table Odds Aura!
+ * Lowering your cumulative manual probability (P) scales ALL 6 machines + manual plays
+ * for as long as you hold the run (parked or pushing with Miss Shield).
+ */
+export function getOddsAuraMultiplier(state: IdleState): number {
+  const p = state.manual.probability
+  if (p >= 0.999) return 1
+  const bits = -Math.log2(Math.max(p, 1e-12))
+  const completed = state.completedChallenges ?? []
+  const strength =
+    1 +
+    (state.ascentPerks.aura_amplifier ? 0.25 : 0) +
+    (completed.includes('no_shield') ? 0.2 : 0)
+  const cap = completed.includes('high_risk_only') ? 6.5 : 5.0
+  return Math.min(cap, 1 + 0.18 * Math.pow(bits, 0.85) * strength)
 }
 
 export function getBotIntervalSec(
@@ -1481,7 +1531,7 @@ export function getBotIntervalSec(
   if (equippedCompanions.includes('walter')) speedBonus *= 1.3
   const synergies = getActiveSynergies(equippedCompanions)
   if (synergies.some((s) => s.id === 'overdrive')) speedBonus *= 1.25
-  return Math.max(0.08, base / (Math.pow(1.2, level - 1) * speedBonus))
+  return Math.max(0.08, base / (Math.pow(1.13, level - 1) * speedBonus))
 }
 
 export function getStrategyStepProbability(
@@ -1598,11 +1648,16 @@ export function getMultiplierBreakdown(
     paparazziMult
   const auditMult = state.auditPenaltyLeft > 0 ? 0.5 : 1
   const shelfMult = getGlobalShelfSynergyMult(state)
+  const auraMult = getOddsAuraMultiplier(state)
+  const challengeMachineMult = (state.completedChallenges ?? []).includes('tax_gauntlet') ? 1.25 : 1
 
   const items: MultiplierBreakdownItem[] = [
     { id: 'amp', labelDe: 'Shard-Verstärker', labelEn: 'Shard Amplifier', value: ampMult },
     { id: 'rate', labelDe: 'Risiko-Rate', labelEn: 'Risk Rate', value: rateMult },
   ]
+  if (auraMult > 1.005) {
+    items.push({ id: 'aura', labelDe: 'Tisch-Odds-Aura', labelEn: 'Table Odds Aura', value: auraMult })
+  }
   if (karmaMult !== 1) {
     items.push({ id: 'karma', labelDe: 'Omis Karma', labelEn: "Omi's Karma", value: karmaMult })
   }
@@ -1615,14 +1670,32 @@ export function getMultiplierBreakdown(
   if (teamMult !== 1) {
     items.push({ id: 'team', labelDe: 'Begleiter-Team', labelEn: 'Companions', value: teamMult })
   }
+  if (challengeMachineMult !== 1) {
+    items.push({
+      id: 'chal',
+      labelDe: 'Challenge-Bonus',
+      labelEn: 'Challenge Bonus',
+      value: challengeMachineMult,
+    })
+  }
   if (shelfMult !== 1) {
     items.push({ id: 'shelf', labelDe: 'Quanten-Synergie', labelEn: 'Quantum Synergy', value: shelfMult })
   }
   if (taxMult !== 1) {
     items.push({
       id: 'tax',
-      labelDe: taxMult < 1 ? 'Finanzamt-Steuer' : 'Steuerfrei-Bonus',
-      labelEn: taxMult < 1 ? 'Tax Office Penalty' : 'Tax-Free Bonus',
+      labelDe:
+        state.activeChallengeId === 'tax_gauntlet'
+          ? 'Steuer-Marathon'
+          : taxMult < 1
+            ? 'Finanzamt-Steuer'
+            : 'Steuerfrei-Bonus',
+      labelEn:
+        state.activeChallengeId === 'tax_gauntlet'
+          ? 'Tax Gauntlet'
+          : taxMult < 1
+            ? 'Tax Office Penalty'
+            : 'Tax-Free Bonus',
       value: taxMult,
       isPenalty: taxMult < 1,
     })
@@ -1693,12 +1766,16 @@ function computeTowerExpectedSpsForLevel(
   const avgStreakHit = Math.min(6, 1 / Math.max(1 - stepProb, 0.15))
   const avgStreakMult = 1 + Math.min(6, avgStreakHit * perHitStreakSlope)
   const towerMult = getTowerMilestoneAndSynergyMult(state, def.id)
+  const auraMult = getOddsAuraMultiplier(state)
+  const challengeMachineMult = (state.completedChallenges ?? []).includes('tax_gauntlet') ? 1.25 : 1
 
   return (
     hitsPerSec *
     stepBits *
     def.basePayout *
     towerMult *
+    auraMult *
+    challengeMachineMult *
     ampMult *
     prestigeMult *
     karmaMult *
@@ -1785,14 +1862,42 @@ export function getRateMultiplier(
   return baseRateBonus * surgeBonus
 }
 
+export const FIRST_CORE_LIFETIME_SHARDS = 250_000
+
+function getCoreRateFactor(state: IdleState, charm: CharmId): number {
+  return getCharmBonus(charm).prestigeMult * (state.ascentPerks.core_magnet ? 1.2 : 1)
+}
+
+/**
+ * Cookie-Clicker style Lifetime Prestige formula:
+ * Cores scale with cube root of LIFETIME Shards, minus already claimed cores.
+ * You always have to push past your previous wall to earn the next Paradox Cores!
+ */
+export function getTotalLifetimeCores(state: IdleState, charm: CharmId): number {
+  if (state.lifetimeShards < FIRST_CORE_LIFETIME_SHARDS) return 0
+  return Math.floor(
+    Math.cbrt(state.lifetimeShards / FIRST_CORE_LIFETIME_SHARDS) * getCoreRateFactor(state, charm),
+  )
+}
+
 export function getPrestigeCoresAvailable(state: IdleState, charm: CharmId): number {
-  if (state.totalShardsThisPrestige < 2500) return 0
-  const raw = Math.floor(Math.pow(state.totalShardsThisPrestige / 2500, 0.45))
-  return Math.max(0, Math.floor(raw * getCharmBonus(charm).prestigeMult))
+  const totalEarned = getTotalLifetimeCores(state, charm)
+  const alreadyClaimed = state.lifetimeCoresClaimed ?? 0
+  return Math.max(0, totalEarned - alreadyClaimed)
+}
+
+export function getNextCoreLifetimeShards(state: IdleState, charm: CharmId): number {
+  const currentTotal = Math.max(
+    getTotalLifetimeCores(state, charm),
+    state.lifetimeCoresClaimed ?? 0,
+  )
+  const targetCores = currentTotal + 1
+  const factor = Math.max(0.1, getCoreRateFactor(state, charm))
+  return Math.ceil(FIRST_CORE_LIFETIME_SHARDS * Math.pow(targetCores / factor, 3))
 }
 
 export function getPrestigeMultiplier(paradoxCores: number): number {
-  return 1 + paradoxCores * 0.35
+  return 1 + paradoxCores * 0.15
 }
 
 function getShieldCooldownSec(level: number, charm: CharmId): number {
@@ -1878,6 +1983,17 @@ function evaluateBucketAndAchievements(state: IdleState) {
 
   if (state.manual.hits >= 4) {
     grantTrophy(state, 'coin_gold')
+  }
+
+  // Evaluate Active Ascent Challenge completion!
+  if (state.activeChallengeId) {
+    const chDef = ASCENT_CHALLENGES.find((c) => c.id === state.activeChallengeId)
+    if (chDef && state.totalShardsThisPrestige >= chDef.goalShards) {
+      if (!state.completedChallenges.includes(chDef.id)) {
+        state.completedChallenges.push(chDef.id)
+      }
+      state.activeChallengeId = null
+    }
   }
 
   // Evaluate all 105 structured Idle Achievements
@@ -1996,6 +2112,9 @@ export function performManualIdlePlay(
     const streakMult = 1 + Math.min(8, next.manual.hits * perHitStreakSlope)
     const critMult = isCrit ? getCritMultiplier(next) : 1
     const globalShelfMult = getGlobalShelfSynergyMult(next)
+    const auraMult = getOddsAuraMultiplier(next)
+    const blockedByHighRiskChallenge =
+      next.activeChallengeId === 'high_risk_only' && stepProbability > 0.2501
 
     // Evaluate active Tax Office & Paparazzi Crisis proofs on manual hits!
     if (next.taxCrisis.active && !next.taxCrisis.defeated) {
@@ -2009,22 +2128,24 @@ export function performManualIdlePlay(
       if (next.rateSurgeActiveLeft > 0) next.paparazziCrisis.proofs[2] = true
     }
 
-    const normalGained =
-      stepBits *
-      4 *
-      ampMult *
-      prestigeMult *
-      karmaMult *
-      taxMult *
-      charmShard *
-      herbertMult *
-      felixMult *
-      quantumCoinMult *
-      rateMult *
-      streakMult *
-      critMult *
-      globalShelfMult *
-      auditMult
+    const normalGained = blockedByHighRiskChallenge
+      ? 0
+      : stepBits *
+        4 *
+        ampMult *
+        prestigeMult *
+        karmaMult *
+        taxMult *
+        charmShard *
+        herbertMult *
+        felixMult *
+        quantumCoinMult *
+        rateMult *
+        streakMult *
+        auraMult *
+        critMult *
+        globalShelfMult *
+        auditMult
     const gained = normalGained + smuggledShards
     next.shards += gained
     next.totalShardsThisPrestige += gained
@@ -2045,8 +2166,8 @@ export function performManualIdlePlay(
     return { nextState: next, shardsGained: gained, shielded: false, crit: isCrit }
   }
 
-  // Miss on manual table: check Miss Shield
-  if (next.upgrades.missShield > 0 && next.shieldReady) {
+  // Miss on manual table: check Miss Shield (disabled during "no_shield" challenge)
+  if (next.activeChallengeId !== 'no_shield' && next.upgrades.missShield > 0 && next.shieldReady) {
     next.shieldReady = false
     const giselaMult = next.equippedCompanions.includes('gisela') ? 0.6 : 1
     next.shieldCooldownLeft = getShieldCooldownSec(next.upgrades.missShield, charm) * giselaMult
@@ -2184,28 +2305,59 @@ export function settlePaparazziCrisisWithShards(prev: IdleState): IdleState {
   return next
 }
 
-export function performPrestige(prev: IdleState, charm: CharmId): IdleState {
-  const cores = getPrestigeCoresAvailable(prev, charm)
-  if (cores <= 0) return prev
+function createFreshAscentCycle(prev: IdleState): IdleState {
   const fresh = createInitialIdleState(Date.now())
-  fresh.paradoxCores = prev.paradoxCores + cores
-  fresh.ascentsCount = prev.ascentsCount + 1
+  fresh.paradoxCores = prev.paradoxCores
+  fresh.lifetimeCoresClaimed = prev.lifetimeCoresClaimed ?? prev.paradoxCores
+  fresh.ascentsCount = prev.ascentsCount
   fresh.lifetimeShards = prev.lifetimeShards
   fresh.bestIdleProbability = prev.bestIdleProbability
   fresh.bestIdleRate = prev.bestIdleRate
   fresh.everDefeatedTax = prev.everDefeatedTax || prev.taxCrisis.defeated
   fresh.everDefeatedPaparazzi = prev.everDefeatedPaparazzi || prev.paparazziCrisis.defeated
-  fresh.ascentPerks = { ...prev.ascentPerks }
+  fresh.ascentPerks = { ...fresh.ascentPerks, ...prev.ascentPerks }
   fresh.equippedCompanions =
     prev.equippedCompanions.length > 0 ? [...prev.equippedCompanions] : ['herbert']
+  fresh.completedChallenges = [...(prev.completedChallenges ?? [])]
   fresh.unlockedTrophies = [...prev.unlockedTrophies]
   fresh.unlockedAchievements = [...prev.unlockedAchievements]
   fresh.seenPopups = [...prev.seenPopups]
   // Apply permanent Ascent Perks on fresh cycle
   if (fresh.ascentPerks.quantum_coin) fresh.upgrades.unlockMultiFlip = 1
   if (fresh.ascentPerks.headstart_bot) fresh.upgrades.coinBot = 1
+  if (fresh.ascentPerks.instant_flow_keep) fresh.upgrades.autoRestart = 1
+  if (fresh.ascentPerks.dice_headstart) {
+    fresh.upgrades.unlockDice = 1
+    fresh.shards = 500
+    fresh.totalShardsThisPrestige = 500
+  }
+  return fresh
+}
+
+export function performPrestige(prev: IdleState, charm: CharmId): IdleState {
+  const cores = getPrestigeCoresAvailable(prev, charm)
+  if (cores <= 0) return prev
+  const fresh = createFreshAscentCycle(prev)
+  fresh.paradoxCores = prev.paradoxCores + cores
+  fresh.lifetimeCoresClaimed = (prev.lifetimeCoresClaimed ?? prev.paradoxCores) + cores
+  fresh.ascentsCount = prev.ascentsCount + 1
+  fresh.activeChallengeId = null
   evaluateBucketAndAchievements(fresh)
   return fresh
+}
+
+export function startAscentChallenge(prev: IdleState, challengeId: ChallengeId): IdleState {
+  if (prev.ascentsCount < 1) return prev
+  if (prev.activeChallengeId === challengeId) return prev
+  const fresh = createFreshAscentCycle(prev)
+  fresh.activeChallengeId = challengeId
+  evaluateBucketAndAchievements(fresh)
+  return fresh
+}
+
+export function abandonAscentChallenge(prev: IdleState): IdleState {
+  if (!prev.activeChallengeId) return prev
+  return { ...prev, activeChallengeId: null }
 }
 
 function rollVisualFace(game: TowerId, hit: boolean, rng: () => number): string {
@@ -2302,6 +2454,8 @@ export function tickIdleState(
   const critProb = Math.min(0.6, next.upgrades.critChance * 0.03 + extraCrit)
   const critMultVal = getCritMultiplier(next)
   const perHitStreakSlope = 0.12 + next.upgrades.streakMomentum * 0.06
+  const auraMult = getOddsAuraMultiplier(next)
+  const challengeMachineMult = (next.completedChallenges ?? []).includes('tax_gauntlet') ? 1.25 : 1
 
   for (const towerDef of TOWER_DEFS) {
     const game = towerDef.id
@@ -2337,6 +2491,11 @@ export function tickIdleState(
           bot.currentHits += 1
           next.totalHits += 1
           const isCrit = rng() < critProb
+          // Shield Dynamo perk: machine CRITs recharge Miss Shield faster!
+          if (isCrit && next.ascentPerks.shield_battery && !next.shieldReady && next.shieldCooldownLeft > 0) {
+            next.shieldCooldownLeft = Math.max(0, next.shieldCooldownLeft - 1.5)
+            if (next.shieldCooldownLeft <= 0) next.shieldReady = true
+          }
           const botRate = calculateRunRate(bot.currentProbability, bot.currentHits)
           const rateMult = getRateMultiplier(
             botRate.bitsPerMove,
@@ -2359,6 +2518,8 @@ export function tickIdleState(
             stepBits *
             towerDef.basePayout *
             towerMult *
+            auraMult *
+            challengeMachineMult *
             ampMult *
             prestigeMult *
             karmaMult *
@@ -2400,6 +2561,8 @@ export function tickIdleState(
         stepBits *
         towerDef.basePayout *
         towerMult *
+        auraMult *
+        challengeMachineMult *
         ampMult *
         prestigeMult *
         karmaMult *
@@ -2442,9 +2605,15 @@ export function computeOfflineProgress(
   if (rawElapsedSec < 15) {
     return { nextState: { ...prev, lastTickAt: nowMs }, elapsedSec: 0, shardsEarned: 0 }
   }
-  const cappedSec = Math.min(rawElapsedSec, 8 * 3600)
+  const maxOfflineHours = prev.ascentPerks.offline_mastery ? 24 : 8
+  const cappedSec = Math.min(rawElapsedSec, maxOfflineHours * 3600)
   const chronosBonus = prev.equippedCompanions.includes('chronos') ? 0.25 : 0
-  const efficiency = Math.min(1.25, 0.5 + prev.upgrades.offlineCap * 0.1 + chronosBonus)
+  const perkOfflineBonus = prev.ascentPerks.offline_mastery ? 0.2 : 0
+  const chalOfflineBonus = (prev.completedChallenges ?? []).includes('minimalist') ? 0.15 : 0
+  const efficiency = Math.min(
+    1.6,
+    0.5 + prev.upgrades.offlineCap * 0.1 + chronosBonus + perkOfflineBonus + chalOfflineBonus,
+  )
   const effectiveSec = cappedSec * efficiency
   const beforeShards = prev.shards
   const nextState = tickIdleState(prev, effectiveSec, charm, rng)

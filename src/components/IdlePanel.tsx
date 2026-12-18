@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import {
+  ASCENT_CHALLENGES,
   ASCENT_PERKS,
   COMPANION_SYNERGIES,
   COMPANIONS,
   getActiveSynergies,
   type AscentPerkId,
+  type ChallengeId,
   type CompanionId,
 } from '../game/companions'
 import { formatCompact, formatPercent } from '../game/engine'
@@ -17,6 +19,7 @@ import {
   getExpectedTotalSps,
   getKarmaMultiplier,
   getMaxCompanionSlots,
+  getNextCoreLifetimeShards,
   getPrestigeCoresAvailable,
   getPrestigeMultiplier,
   getTowerStats,
@@ -57,6 +60,8 @@ interface IdlePanelProps {
   onToggleCompanion: (id: CompanionId) => void
   onBuyAscentPerk: (id: AscentPerkId) => void
   onPrestige: () => void
+  onStartChallenge: (id: ChallengeId) => void
+  onAbandonChallenge: () => void
   onOpenHelp?: () => void
 }
 
@@ -166,6 +171,8 @@ export function IdlePanel({
   onToggleCompanion,
   onBuyAscentPerk,
   onPrestige,
+  onStartChallenge,
+  onAbandonChallenge,
   onOpenHelp,
 }: IdlePanelProps) {
   const isEn = lang === 'en'
@@ -179,11 +186,13 @@ export function IdlePanel({
     unlockedCharms.length > 1 ||
     state.ascentsCount >= 1
   const prestigeAvailable = getPrestigeCoresAvailable(state, equippedCharm)
+  const nextCoreTarget = getNextCoreLifetimeShards(state, equippedCharm)
+  const nextCorePct = Math.min(100, Math.round((state.lifetimeShards / Math.max(1, nextCoreTarget)) * 100))
   const hasPrestigeTab =
     state.ascentsCount > 0 ||
     state.paradoxCores > 0 ||
     state.upgrades.cardBot > 0 ||
-    state.totalShardsThisPrestige >= 2500
+    state.lifetimeShards >= 40_000
 
   const maxCompanionSlots = getMaxCompanionSlots(state)
   const activeSynergies = getActiveSynergies(state.equippedCompanions)
@@ -937,11 +946,12 @@ export function IdlePanel({
               className="idle-bot-card"
               onMouseEnter={() =>
                 setHoveredInfo({
-                  category: 'Ascent',
+                  category: 'Lifetime Ascent',
                   title: 'Paradox Ascent',
                   body: isEn
-                    ? 'Resets Shards & machines, but keeps Paradox Cores (+35% permanent Shards each), Companions, Achievements, and your Trophy Shelf!'
-                    : 'Setzt Shards & Automaten zurück, behält aber Paradox-Kerne (+35 % permanente Shards je Kern), Begleiter, Erfolge und dein Ruhmregal!',
+                    ? 'Paradox Cores scale from LIFETIME Shards (Cookie-Clicker style). Resets machines & Shards, but keeps Cores (+15% each), Skill Tree, Companions, Challenges & Trophies!'
+                    : 'Paradox-Kerne berechnen sich aus deinen LIFETIME-Shards (wie bei Cookie Clicker). Setzt Automaten & Shards zurück, behält aber Kerne (+15 % je Kern), Skill-Tree, Begleiter, Challenges & Trophäen!',
+                  meta: `${isEn ? 'Lifetime Shards' : 'Lifetime-Shards'}: ${formatCompact(state.lifetimeShards, lang)}`,
                 })
               }
               onMouseLeave={() => setHoveredInfo(null)}
@@ -953,10 +963,27 @@ export function IdlePanel({
                 </span>
               </div>
               <p className="idle-upgrade-desc">
-                {isEn
-                  ? `Ascend now for +${prestigeAvailable} Paradox Cores (+35% permanent Shard gain each).`
-                  : `Steige jetzt auf für +${prestigeAvailable} Paradox-Kerne (je +35 % permanenter Shard-Ertrag).`}
+                {prestigeAvailable > 0
+                  ? isEn
+                    ? `Ascend now for +${prestigeAvailable} new Paradox Core(s) (+15% permanent Shards each).`
+                    : `Steige jetzt auf für +${prestigeAvailable} neue(n) Paradox-Kern(e) (je +15 % permanente Shards).`
+                  : isEn
+                    ? `Push your Lifetime Shards to ${formatCompact(nextCoreTarget, lang)} for your next Paradox Core.`
+                    : `Erreiche ${formatCompact(nextCoreTarget, lang)} Lifetime-Shards für deinen nächsten Paradox-Kern.`}
               </p>
+              <div>
+                <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 10, marginBottom: 3 }}>
+                  <span className="mono" style={{ color: 'var(--text-muted)' }}>
+                    {isEn ? 'Next Core' : 'Nächster Kern'} ({nextCorePct}%)
+                  </span>
+                  <span className="mono" style={{ color: 'var(--accent-hover)' }}>
+                    {formatCompact(state.lifetimeShards, lang)} / {formatCompact(nextCoreTarget, lang)}
+                  </span>
+                </div>
+                <div className="idle-progress-track" style={{ height: 7 }}>
+                  <div className="idle-progress-fill" style={{ width: `${nextCorePct}%` }} />
+                </div>
+              </div>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -965,23 +992,25 @@ export function IdlePanel({
               >
                 {prestigeAvailable > 0
                   ? `${isEn ? 'Ascend for' : 'Ascend für'} +${prestigeAvailable} Cores`
-                  : isEn
-                    ? 'Need 2.5K Shards'
-                    : 'Ab 2,5K Shards'}
+                  : `${isEn ? 'Next Core at' : 'Nächster Kern ab'} ${formatCompact(nextCoreTarget, lang)}`}
               </button>
             </div>
 
             <div className="field-label" style={{ marginTop: 6 }}>
-              {isEn ? 'Ascension Skill Tree' : 'Ascension-Skill-Tree'}
+              {isEn ? 'Ascension Skill Tree' : 'Ascension-Skill-Tree'} (
+              {ASCENT_PERKS.filter((p) => state.ascentPerks[p.id]).length}/{ASCENT_PERKS.length})
             </div>
             {ASCENT_PERKS.map((perk) => {
               const owned = state.ascentPerks[perk.id]
               const reqMet = !perk.requires || state.ascentPerks[perk.requires]
               const canBuy = !owned && reqMet && state.paradoxCores >= perk.costCores
+              const reqPerk = perk.requires
+                ? ASCENT_PERKS.find((p) => p.id === perk.requires)
+                : null
               return (
                 <div
                   key={perk.id}
-                  className={`idle-upgrade-item ${!reqMet && !owned ? 'idle-upgrade-locked' : ''}`}
+                  className={`idle-upgrade-item compact ${!reqMet && !owned ? 'idle-upgrade-locked' : ''}`}
                   onMouseEnter={() =>
                     setHoveredInfo({
                       category: 'Ascension-Perk',
@@ -991,13 +1020,16 @@ export function IdlePanel({
                         ? isEn
                           ? 'Active permanently'
                           : 'Dauerhaft aktiv'
-                        : `${perk.costCores} Paradox Cores`,
+                        : !reqMet && reqPerk
+                          ? `${isEn ? 'Requires' : 'Benötigt'}: ${isEn ? reqPerk.nameEn : reqPerk.nameDe}`
+                          : `${perk.costCores} Paradox Cores`,
                     })
                   }
                   onMouseLeave={() => setHoveredInfo(null)}
                 >
                   <div className="idle-upgrade-info">
                     <div className="idle-upgrade-title">
+                      {!reqMet && !owned && <PixelIcon name="lock" size={11} color="var(--text-dim)" />}
                       <span>{isEn ? perk.nameEn : perk.nameDe}</span>
                     </div>
                     <p className="idle-upgrade-desc">{isEn ? perk.descEn : perk.descDe}</p>
@@ -1020,6 +1052,84 @@ export function IdlePanel({
                 </div>
               )
             })}
+
+            {/* Ascent Challenges (Unlocked after 1st Ascent) */}
+            <div className="field-label" style={{ marginTop: 8 }}>
+              {isEn ? 'Probability Challenges' : 'Wahrscheinlichkeits-Challenges'} (
+              {(state.completedChallenges ?? []).length}/{ASCENT_CHALLENGES.length})
+            </div>
+            {state.ascentsCount < 1 ? (
+              <div className="idle-upgrade-item idle-upgrade-locked">
+                <div className="idle-upgrade-info">
+                  <div className="idle-upgrade-title">
+                    <PixelIcon name="lock" size={11} color="var(--text-dim)" />
+                    <span>{isEn ? 'Challenge Runs' : 'Sonder-Runs'}</span>
+                  </div>
+                  <p className="idle-upgrade-desc">
+                    {isEn
+                      ? 'Unlocks after your 1st Paradox Ascent. Beat special rules for permanent global buffs!'
+                      : 'Wird ab dem 1. Paradox-Ascent freigeschaltet. Meistere Sonderregeln für dauerhafte Boni!'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              ASCENT_CHALLENGES.map((ch) => {
+                const completed = (state.completedChallenges ?? []).includes(ch.id)
+                const isActive = state.activeChallengeId === ch.id
+                return (
+                  <div
+                    key={ch.id}
+                    className={`idle-upgrade-item compact ${completed ? 'px-challenge-done' : ''}`}
+                    onMouseEnter={() =>
+                      setHoveredInfo({
+                        category: completed
+                          ? isEn
+                            ? 'Challenge Completed'
+                            : 'Challenge gemeistert'
+                          : isEn
+                            ? 'Ascent Challenge'
+                            : 'Ascent-Challenge',
+                        title: isEn ? ch.nameEn : ch.nameDe,
+                        body: `${isEn ? ch.ruleEn : ch.ruleDe} ${isEn ? 'Reward' : 'Belohnung'}: ${isEn ? ch.rewardEn : ch.rewardDe}`,
+                        meta: `${isEn ? 'Goal' : 'Ziel'}: ${formatCompact(ch.goalShards, lang)} Shards`,
+                      })
+                    }
+                    onMouseLeave={() => setHoveredInfo(null)}
+                  >
+                    <div className="idle-upgrade-info">
+                      <div className="idle-upgrade-title">
+                        {completed && <PixelIcon name="check" size={11} color="var(--mint)" />}
+                        <span>{isEn ? ch.nameEn : ch.nameDe}</span>
+                      </div>
+                      <p className="idle-upgrade-desc">
+                        {isEn ? ch.ruleEn : ch.ruleDe}
+                      </p>
+                      <p className="idle-upgrade-desc" style={{ color: 'var(--mint)', marginTop: 2 }}>
+                        {isEn ? ch.rewardEn : ch.rewardDe}
+                      </p>
+                    </div>
+                    {isActive ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary idle-buy-btn"
+                        onClick={onAbandonChallenge}
+                      >
+                        {isEn ? 'Stop' : 'Abbruch'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className={`btn ${completed ? 'btn-secondary' : 'btn-primary'} idle-buy-btn`}
+                        disabled={Boolean(state.activeChallengeId)}
+                        onClick={() => onStartChallenge(ch.id)}
+                      >
+                        {completed ? '✓' : isEn ? 'Start' : 'Start'}
+                      </button>
+                    )}
+                  </div>
+                )
+              })
+            )}
           </div>
         )}
       </div>

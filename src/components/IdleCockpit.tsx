@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import {
+  ASCENT_CHALLENGES,
   COMPANIONS,
   getActiveSynergies,
   type AscentPerkId,
+  type ChallengeId,
   type CompanionId,
 } from '../game/companions'
 import {
@@ -25,6 +27,7 @@ import {
   getKarmaMultiplier,
   getMaxCompanionSlots,
   getMultiplierBreakdown,
+  getOddsAuraMultiplier,
   getTowerStats,
   TOWER_DEFS,
   type BotStrategy,
@@ -78,6 +81,8 @@ interface IdleCockpitProps {
   onToggleCompanion: (id: CompanionId) => void
   onBuyAscentPerk: (id: AscentPerkId) => void
   onPrestige: () => void
+  onStartChallenge: (id: ChallengeId) => void
+  onAbandonChallenge: () => void
   onSettleTaxCrisis: () => void
   onSettlePaparazziCrisis: () => void
   onOpenAchievements: () => void
@@ -120,6 +125,8 @@ export function IdleCockpit({
   onToggleCompanion,
   onBuyAscentPerk,
   onPrestige,
+  onStartChallenge,
+  onAbandonChallenge,
   onSettleTaxCrisis,
   onSettlePaparazziCrisis,
   onOpenAchievements,
@@ -311,6 +318,13 @@ export function IdleCockpit({
 
   const expectedTotalSps = getExpectedTotalSps(state, equippedCharm)
   const multBreakdown = getMultiplierBreakdown(state, equippedCharm)
+  const oddsAuraMult = getOddsAuraMultiplier(state)
+  const activeChallengeDef = state.activeChallengeId
+    ? ASCENT_CHALLENGES.find((c) => c.id === state.activeChallengeId) ?? null
+    : null
+  const activeChallengePct = activeChallengeDef
+    ? Math.min(100, Math.round((state.totalShardsThisPrestige / activeChallengeDef.goalShards) * 100))
+    : 0
 
   const availableDiceSizes = getDiceMaxSidesForIdle(state)
   const calc = state.manual.lastCalc
@@ -591,6 +605,38 @@ export function IdleCockpit({
 
       {/* CENTER COLUMN: Manual Pixel-Art Stage + Independent Machine Rack */}
       <section className="cockpit-col cockpit-stage-col" aria-label={isEn ? 'Play Table' : 'Spieltisch'}>
+        {activeChallengeDef && (
+          <div className="px-card px-challenge-banner" role="status">
+            <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+              <span className="px-section-title stack-row" style={{ color: 'var(--accent-hover)', gap: 6 }}>
+                <PixelIcon name="star" size={12} color="var(--accent-hover)" />
+                <span>
+                  {isEn ? 'CHALLENGE' : 'CHALLENGE'}:{' '}
+                  {isEn ? activeChallengeDef.nameEn : activeChallengeDef.nameDe} ({activeChallengePct}%)
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '3px 8px', fontSize: 10 }}
+                onClick={onAbandonChallenge}
+              >
+                {isEn ? 'Abandon' : 'Abbrechen'}
+              </button>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 5 }}>
+              {isEn ? activeChallengeDef.ruleEn : activeChallengeDef.ruleDe} ·{' '}
+              <span className="mono" style={{ color: 'var(--text)' }}>
+                {formatCompact(state.totalShardsThisPrestige, lang)} /{' '}
+                {formatCompact(activeChallengeDef.goalShards, lang)}
+              </span>
+            </div>
+            <div className="idle-progress-track" style={{ height: 7 }}>
+              <div className="idle-progress-fill" style={{ width: `${activeChallengePct}%` }} />
+            </div>
+          </div>
+        )}
+
         {activeCrisis === 'tax' && (
           <div className="px-card px-crisis-banner" role="alert">
             <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
@@ -1042,12 +1088,18 @@ export function IdleCockpit({
           )}
         </div>
 
-        {/* Manual Table Probability & Rate Bar */}
+        {/* Manual Table Probability, Risk Bonus & Global Odds-Aura Bar */}
         <ProbabilityBar
           probability={state.manual.probability}
           history={manualHistory}
           lang={lang}
           hitCountOverride={state.manual.hits}
+          oddsAuraMult={oddsAuraMult}
+          shieldReady={
+            state.upgrades.missShield > 0 &&
+            state.shieldReady &&
+            state.activeChallengeId !== 'no_shield'
+          }
         />
 
         {/* Visual Background Machine Rack (Clean CRT Display — Controls live in the Workshop Ladder!) */}
@@ -1142,6 +1194,8 @@ export function IdleCockpit({
           onToggleCompanion={onToggleCompanion}
           onBuyAscentPerk={onBuyAscentPerk}
           onPrestige={onPrestige}
+          onStartChallenge={onStartChallenge}
+          onAbandonChallenge={onAbandonChallenge}
           onOpenHelp={onOpenHelp}
         />
       </div>

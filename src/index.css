@@ -902,6 +902,62 @@ body {
   white-space: nowrap;
 }
 
+/* Odds-Aura Strip inside ProbabilityBar */
+.px-aura-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 9px;
+  background: var(--surface-inset);
+  border: 2px solid var(--border);
+  font-size: 11px;
+}
+
+.px-aura-strip.active {
+  border-color: var(--accent-border);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.06), 0 0 8px var(--accent-glow);
+}
+
+.px-aura-label {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--text);
+}
+
+.px-aura-strip.active .px-aura-label strong {
+  color: var(--accent-hover);
+}
+
+.px-aura-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.px-shield-push-pill {
+  padding: 2px 7px;
+  background: var(--mint-bg);
+  border: 1px solid #22c55e;
+  color: var(--mint);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+}
+
+/* Active Ascent Challenge Banner */
+.px-challenge-banner {
+  background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface-inset) 100%);
+  border-color: var(--accent-border) !important;
+  padding: 9px 12px;
+  flex-shrink: 0;
+}
+
+.px-challenge-done {
+  border-color: #22c55e !important;
+  background: var(--mint-bg) !important;
+}
+
 .history-strip {
   display: flex;
   flex-wrap: nowrap;

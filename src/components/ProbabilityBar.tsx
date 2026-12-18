@@ -1,6 +1,7 @@
 import { calculateRunRate, formatOdds, formatPercent } from '../game/engine'
 import { TRANSLATIONS, type Lang } from '../game/i18n'
 import type { RunStep } from '../game/types'
+import { PixelIcon } from './PixelArt'
 
 interface ProbabilityBarProps {
   probability: number
@@ -8,6 +9,10 @@ interface ProbabilityBarProps {
   lang?: Lang
   /** Optional explicit hit count for headless/Idle runs where full step history isn't stored. */
   hitCountOverride?: number
+  /** Global Odds-Aura multiplier from the current manual cumulative probability. */
+  oddsAuraMult?: number
+  /** Whether Miss Shield is ready for a safe push. */
+  shieldReady?: boolean
 }
 
 const MAX_VISIBLE_HISTORY = 24
@@ -17,6 +22,8 @@ export function ProbabilityBar({
   history,
   lang = 'de',
   hitCountOverride,
+  oddsAuraMult,
+  shieldReady = false,
 }: ProbabilityBarProps) {
   const t = TRANSLATIONS[lang]
   const isEn = lang === 'en'
@@ -65,6 +72,39 @@ export function ProbabilityBar({
           <div className="prob-odds">{formatOdds(probability)}</div>
         </div>
       </div>
+
+      {typeof oddsAuraMult === 'number' && (
+        <div className={`px-aura-strip ${oddsAuraMult > 1.005 ? 'active' : ''}`}>
+          <div className="stack-row" style={{ gap: 6 }}>
+            <PixelIcon
+              name="bolt"
+              size={12}
+              color={oddsAuraMult > 1.005 ? 'var(--accent-hover)' : 'var(--text-dim)'}
+            />
+            <span className="px-aura-label">
+              {isEn ? 'Odds Aura' : 'Odds-Aura'}:{' '}
+              <strong className="mono">
+                ×{oddsAuraMult.toFixed(2).replace('.', isEn ? '.' : ',')}
+              </strong>
+            </span>
+            <span className="px-aura-sub">
+              {oddsAuraMult > 1.005
+                ? isEn
+                  ? '→ ALL machines (parked)'
+                  : '→ ALLE Automaten (geparkt)'
+                : isEn
+                  ? 'Lower odds to boost all machines!'
+                  : 'Drücke Chance runter für globalen Boost!'}
+            </span>
+          </div>
+          {shieldReady && (
+            <span className="px-shield-push-pill stack-row" style={{ gap: 4 }}>
+              <PixelIcon name="shield" size={11} color="var(--mint)" />
+              <span>{isEn ? 'Shield Ready · Safe Push' : 'Schild bereit · Sicherer Push'}</span>
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="history-strip" aria-label={isEn ? 'Recent moves' : 'Bisherige Züge'}>
         {visibleHistory.length === 0 ? (

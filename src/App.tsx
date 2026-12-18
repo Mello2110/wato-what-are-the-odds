@@ -8,7 +8,7 @@ import {
   PixelOmiPortrait,
   PixelTrophySprite,
 } from './components/PixelArt'
-import type { AscentPerkId, CompanionId } from './game/companions'
+import { ASCENT_CHALLENGES, type AscentPerkId, type ChallengeId, type CompanionId } from './game/companions'
 import { createFastRng, formatCompact } from './game/engine'
 import { TRANSLATIONS, type Lang } from './game/i18n'
 import {
@@ -17,6 +17,7 @@ import {
   type IdleAchievementCategory,
 } from './game/idleAchievements'
 import {
+  abandonAscentChallenge,
   buyAscentPerk,
   buyIdleUpgradeBulk,
   buyShelfUpgrade,
@@ -29,6 +30,7 @@ import {
   restartManualIdleRun,
   settlePaparazziCrisisWithShards,
   settleTaxCrisisWithShards,
+  startAscentChallenge,
   tickIdleState,
   toggleEquipCompanion,
   TROPHY_DEFS,
@@ -95,6 +97,16 @@ function loadIdleStateFromStorage(playerName?: string | null): IdleState {
             : base.paparazziCrisis.proofs,
       },
       ascentPerks: { ...base.ascentPerks, ...(parsed.ascentPerks ?? {}) },
+      lifetimeCoresClaimed:
+        typeof parsed.lifetimeCoresClaimed === 'number'
+          ? parsed.lifetimeCoresClaimed
+          : typeof parsed.paradoxCores === 'number'
+            ? parsed.paradoxCores
+            : 0,
+      activeChallengeId: parsed.activeChallengeId ?? null,
+      completedChallenges: Array.isArray(parsed.completedChallenges)
+        ? parsed.completedChallenges
+        : [],
       equippedCompanions: Array.isArray(parsed.equippedCompanions)
         ? parsed.equippedCompanions
         : [],
@@ -283,6 +295,26 @@ export function App() {
     }
     prevAchCountRef.current = curr.length
   }, [idleState.unlockedAchievements, isEn, pushToast])
+
+  // Detect newly completed Ascent Challenges and celebrate with toast + fanfare!
+  const prevChalCountRef = useRef<number>((idleState.completedChallenges ?? []).length)
+  useEffect(() => {
+    const curr = idleState.completedChallenges ?? []
+    if (curr.length > prevChalCountRef.current) {
+      soundEngine.playMilestoneFanfare()
+      const newlyDone = curr.slice(prevChalCountRef.current)
+      for (const cid of newlyDone) {
+        const def = ASCENT_CHALLENGES.find((c) => c.id === cid)
+        if (def) {
+          pushToast(
+            isEn ? `Challenge Cleared: ${def.nameEn}` : `Challenge gemeistert: ${def.nameDe}`,
+            isEn ? def.rewardEn : def.rewardDe,
+          )
+        }
+      }
+    }
+    prevChalCountRef.current = curr.length
+  }, [idleState.completedChallenges, isEn, pushToast])
 
   // Detect Tax Office & Paparazzi Crisis start & victory for automatic info popups
   const prevTaxActiveRef = useRef<boolean>(idleState.taxCrisis.active)
@@ -503,6 +535,26 @@ export function App() {
     })
   }
 
+  const handleStartChallenge = (id: ChallengeId) => {
+    setIdleState((prev) => {
+      const next = startAscentChallenge(prev, id)
+      if (next !== prev) soundEngine.playAscentChord()
+      return next
+    })
+    const def = ASCENT_CHALLENGES.find((c) => c.id === id)
+    if (def) {
+      pushToast(
+        isEn ? `Challenge Started: ${def.nameEn}` : `Challenge gestartet: ${def.nameDe}`,
+        isEn ? def.ruleEn : def.ruleDe,
+      )
+    }
+  }
+
+  const handleAbandonChallenge = () => {
+    setIdleState((prev) => abandonAscentChallenge(prev))
+    pushToast(isEn ? 'Challenge abandoned.' : 'Challenge abgebrochen.')
+  }
+
   const handleSettleTaxCrisis = () => {
     setIdleState((prev) => settleTaxCrisisWithShards(prev))
   }
@@ -553,6 +605,17 @@ export function App() {
           lotto: { ...base.bots.lotto, ...(parsed.bots?.lotto ?? {}) },
           oracle: { ...base.bots.oracle, ...(parsed.bots?.oracle ?? {}) },
         },
+        ascentPerks: { ...base.ascentPerks, ...(parsed.ascentPerks ?? {}) },
+        lifetimeCoresClaimed:
+          typeof parsed.lifetimeCoresClaimed === 'number'
+            ? parsed.lifetimeCoresClaimed
+            : typeof parsed.paradoxCores === 'number'
+              ? parsed.paradoxCores
+              : 0,
+        activeChallengeId: parsed.activeChallengeId ?? null,
+        completedChallenges: Array.isArray(parsed.completedChallenges)
+          ? parsed.completedChallenges
+          : [],
       }
       setIdleState(merged)
       setOptionsOpen(false)
@@ -835,6 +898,8 @@ export function App() {
           onToggleCompanion={handleToggleCompanion}
           onBuyAscentPerk={handleBuyAscentPerk}
           onPrestige={handleIdlePrestige}
+          onStartChallenge={handleStartChallenge}
+          onAbandonChallenge={handleAbandonChallenge}
           onSettleTaxCrisis={handleSettleTaxCrisis}
           onSettlePaparazziCrisis={handleSettlePaparazziCrisis}
           onOpenAchievements={() => setAchievementsOpen(true)}
