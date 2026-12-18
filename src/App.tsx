@@ -6,16 +6,21 @@ import type { AscentPerkId, CompanionId } from './game/companions'
 import { createFastRng, formatCompact } from './game/engine'
 import { TRANSLATIONS, type Lang } from './game/i18n'
 import {
+  ALL_IDLE_ACHIEVEMENTS,
+  IDLE_ACHIEVEMENT_CATEGORY_LABELS,
+  type IdleAchievementCategory,
+} from './game/idleAchievements'
+import {
   buyAscentPerk,
   buyIdleUpgrade,
   computeOfflineProgress,
   createInitialIdleState,
   getCurrentEra,
-  IDLE_ACHIEVEMENTS,
   MECHANIC_POPUPS,
   performManualIdlePlay,
   performPrestige,
   restartManualIdleRun,
+  settlePaparazziCrisisWithShards,
   settleTaxCrisisWithShards,
   tickIdleState,
   toggleEquipCompanion,
@@ -64,6 +69,14 @@ function loadIdleStateFromStorage(playerName?: string | null): IdleState {
             ? parsed.taxCrisis.proofs
             : base.taxCrisis.proofs,
       },
+      paparazziCrisis: {
+        ...base.paparazziCrisis,
+        ...(parsed.paparazziCrisis ?? {}),
+        proofs:
+          Array.isArray(parsed.paparazziCrisis?.proofs) && parsed.paparazziCrisis.proofs.length === 3
+            ? parsed.paparazziCrisis.proofs
+            : base.paparazziCrisis.proofs,
+      },
       ascentPerks: { ...base.ascentPerks, ...(parsed.ascentPerks ?? {}) },
       equippedCompanions: Array.isArray(parsed.equippedCompanions)
         ? parsed.equippedCompanions
@@ -71,6 +84,7 @@ function loadIdleStateFromStorage(playerName?: string | null): IdleState {
       heat: typeof parsed.heat === 'number' ? parsed.heat : 0,
       auditPenaltyLeft: typeof parsed.auditPenaltyLeft === 'number' ? parsed.auditPenaltyLeft : 0,
       everDefeatedTax: Boolean(parsed.everDefeatedTax),
+      everDefeatedPaparazzi: Boolean(parsed.everDefeatedPaparazzi),
       checkedBucketIds: Array.isArray(parsed.checkedBucketIds) ? parsed.checkedBucketIds : [],
       unlockedTrophies: Array.isArray(parsed.unlockedTrophies) ? parsed.unlockedTrophies : [],
       unlockedAchievements: Array.isArray(parsed.unlockedAchievements)
@@ -124,6 +138,8 @@ export function App() {
 
   const [activeMechanicPopupId, setActiveMechanicPopupId] = useState<string | null>(null)
   const [optionsOpen, setOptionsOpen] = useState(false)
+  const [achievementsOpen, setAchievementsOpen] = useState(false)
+  const [achFilter, setAchFilter] = useState<'all' | IdleAchievementCategory>('all')
   const [importText, setImportText] = useState('')
   const [toasts, setToasts] = useState<{ id: string; title: string; reward?: string }[]>([])
 
@@ -205,7 +221,7 @@ export function App() {
     if (curr.length > prevCount) {
       const newlyUnlocked = curr.slice(prevCount)
       for (const achId of newlyUnlocked) {
-        const def = IDLE_ACHIEVEMENTS.find((a) => a.id === achId)
+        const def = ALL_IDLE_ACHIEVEMENTS.find((a) => a.id === achId)
         if (def) {
           pushToast(
             isEn ? `Achievement: ${def.titleEn}` : `Erfolg: ${def.titleDe}`,
@@ -217,9 +233,11 @@ export function App() {
     prevAchCountRef.current = curr.length
   }, [idleState.unlockedAchievements, isEn, pushToast])
 
-  // Detect Tax Office Crisis start & victory for automatic info popups
+  // Detect Tax Office & Paparazzi Crisis start & victory for automatic info popups
   const prevTaxActiveRef = useRef<boolean>(idleState.taxCrisis.active)
   const prevTaxDefeatedRef = useRef<boolean>(idleState.taxCrisis.defeated)
+  const prevPapActiveRef = useRef<boolean>(idleState.paparazziCrisis.active)
+  const prevPapDefeatedRef = useRef<boolean>(idleState.paparazziCrisis.defeated)
   useEffect(() => {
     if (idleState.taxCrisis.active && !prevTaxActiveRef.current) {
       setActiveMechanicPopupId('tax_crisis_start')
@@ -227,9 +245,22 @@ export function App() {
     if (idleState.taxCrisis.defeated && !prevTaxDefeatedRef.current) {
       setActiveMechanicPopupId('tax_crisis_won')
     }
+    if (idleState.paparazziCrisis.active && !prevPapActiveRef.current) {
+      setActiveMechanicPopupId('paparazzi_crisis_start')
+    }
+    if (idleState.paparazziCrisis.defeated && !prevPapDefeatedRef.current) {
+      setActiveMechanicPopupId('paparazzi_crisis_won')
+    }
     prevTaxActiveRef.current = idleState.taxCrisis.active
     prevTaxDefeatedRef.current = idleState.taxCrisis.defeated
-  }, [idleState.taxCrisis.active, idleState.taxCrisis.defeated])
+    prevPapActiveRef.current = idleState.paparazziCrisis.active
+    prevPapDefeatedRef.current = idleState.paparazziCrisis.defeated
+  }, [
+    idleState.taxCrisis.active,
+    idleState.taxCrisis.defeated,
+    idleState.paparazziCrisis.active,
+    idleState.paparazziCrisis.defeated,
+  ])
 
   // 10 Hz headless Idle tick loop + 5s throttled localStorage save
   useEffect(() => {
@@ -382,6 +413,10 @@ export function App() {
     setIdleState((prev) => settleTaxCrisisWithShards(prev))
   }
 
+  const handleSettlePaparazziCrisis = () => {
+    setIdleState((prev) => settlePaparazziCrisisWithShards(prev))
+  }
+
   const handleHardReset = () => {
     const fresh = createInitialIdleState(Date.now())
     setIdleState(fresh)
@@ -467,6 +502,13 @@ export function App() {
           </button>
           {session && (
             <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setAchievementsOpen(true)}
+              >
+                ★ {idleState.unlockedAchievements.length}/{ALL_IDLE_ACHIEVEMENTS.length}
+              </button>
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -632,6 +674,8 @@ export function App() {
           onBuyAscentPerk={handleBuyAscentPerk}
           onPrestige={handleIdlePrestige}
           onSettleTaxCrisis={handleSettleTaxCrisis}
+          onSettlePaparazziCrisis={handleSettlePaparazziCrisis}
+          onOpenAchievements={() => setAchievementsOpen(true)}
           onOpenHelp={() => setActiveMechanicPopupId('welcome_idle')}
         />
       )}
@@ -689,6 +733,77 @@ export function App() {
                 {isEn ? 'Hard Reset' : 'Neustart (0)'}
               </button>
             </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Pixel-Art Achievements Book Modal (105 Achievements) */}
+      <Modal
+        open={achievementsOpen}
+        title={`${isEn ? "Omi's Achievements" : 'Omis Errungenschaften'} (${idleState.unlockedAchievements.length}/${ALL_IDLE_ACHIEVEMENTS.length})`}
+        onClose={() => setAchievementsOpen(false)}
+        closeLabel={t.close}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="choice-grid" style={{ gap: 5 }}>
+            <button
+              type="button"
+              className={`choice-btn ${achFilter === 'all' ? 'selected' : ''}`}
+              style={{ minHeight: 30, padding: '4px 8px', fontSize: 10 }}
+              onClick={() => setAchFilter('all')}
+            >
+              {isEn ? 'All' : 'Alle'}
+            </button>
+            {(Object.keys(IDLE_ACHIEVEMENT_CATEGORY_LABELS) as IdleAchievementCategory[]).map(
+              (cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`choice-btn ${achFilter === cat ? 'selected' : ''}`}
+                  style={{ minHeight: 30, padding: '4px 8px', fontSize: 10 }}
+                  onClick={() => setAchFilter(cat)}
+                >
+                  {isEn
+                    ? IDLE_ACHIEVEMENT_CATEGORY_LABELS[cat].en
+                    : IDLE_ACHIEVEMENT_CATEGORY_LABELS[cat].de}
+                </button>
+              ),
+            )}
+          </div>
+
+          <div
+            style={{
+              maxHeight: 380,
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+              paddingRight: 4,
+            }}
+          >
+            {ALL_IDLE_ACHIEVEMENTS.filter(
+              (a) => achFilter === 'all' || a.category === achFilter,
+            ).map((ach) => {
+              const done = idleState.unlockedAchievements.includes(ach.id)
+              return (
+                <div
+                  key={ach.id}
+                  className={`idle-upgrade-item ${done ? '' : 'idle-upgrade-locked'}`}
+                  style={{
+                    borderColor: done ? '#22c55e' : undefined,
+                    background: done ? 'var(--mint-bg)' : undefined,
+                  }}
+                >
+                  <div className="idle-upgrade-info">
+                    <div className="idle-upgrade-title">
+                      <span>{done ? '★' : '🔒'}</span>
+                      <span>{isEn ? ach.titleEn : ach.titleDe}</span>
+                    </div>
+                    <p className="idle-upgrade-desc">{isEn ? ach.descEn : ach.descDe}</p>
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </div>
       </Modal>

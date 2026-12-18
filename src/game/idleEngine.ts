@@ -5,6 +5,7 @@ import {
   type CompanionId,
 } from './companions'
 import { calculateRunRate } from './engine'
+import { ALL_IDLE_ACHIEVEMENTS } from './idleAchievements'
 import type { CharmId, CoinSide, DiceSides, GameId } from './types'
 
 export type BotStrategy = 'safe' | 'balanced' | 'greedy' | 'rate-tuner'
@@ -402,16 +403,33 @@ export const BUCKET_LIST_ITEMS: BucketListItem[] = [
     id: 'private_jet',
     era: 'gold',
     costShards: 25000,
-    trophyId: 'camera',
     titleDe: 'Privatjet „Erna One“',
     titleEn: 'Private Jet "Erna One"',
     quoteDe: '„Paparazzi überall! Egal, wir fliegen zum Bäcker nach Paris.“',
     quoteEn: '"Paparazzi everywhere! Whatever, we are flying to Paris for bread."',
   },
   {
+    id: 'yacht',
+    era: 'gold',
+    costShards: 60000,
+    titleDe: 'Superyacht „Fortuna“',
+    titleEn: 'Superyacht "Fortuna"',
+    quoteDe: '„Auf dem Oberdeck steht jetzt mein goldener Würfeltisch.“',
+    quoteEn: '"My golden dice table now sits right on the upper deck."',
+  },
+  {
+    id: 'island',
+    era: 'gold',
+    costShards: 150000,
+    titleDe: 'Tropische Privatinsel',
+    titleEn: 'Private Tropical Island',
+    quoteDe: '„Eigene Zeitzone, eigenes Wetter, eigenes Glück.“',
+    quoteEn: '"Own time zone, own weather, own luck."',
+  },
+  {
     id: 'monaco',
     era: 'gold',
-    costShards: 120000,
+    costShards: 400000,
     trophyId: 'crown',
     titleDe: 'Monaco komplett kaufen',
     titleEn: 'Buy All of Monaco',
@@ -419,14 +437,68 @@ export const BUCKET_LIST_ITEMS: BucketListItem[] = [
     quoteEn: '"A cozy little front yard with its own casino."',
   },
   {
+    id: 'country',
+    era: 'gold',
+    costShards: 1200000,
+    titleDe: 'Ein ganzes Land',
+    titleEn: 'An Entire Country',
+    quoteDe: '„Neue Nationalhymne: Das Klappern der Münzen!“',
+    quoteEn: '"New national anthem: the clinking of coins!"',
+  },
+  {
+    id: 'continent',
+    era: 'cosmic',
+    costShards: 4000000,
+    titleDe: 'Ein ganzer Kontinent',
+    titleEn: 'An Entire Continent',
+    quoteDe: '„Langsam wird es eng auf dem Globus.“',
+    quoteEn: '"The globe is starting to feel a bit cramped."',
+  },
+  {
     id: 'earth',
     era: 'cosmic',
-    costShards: 1000000,
+    costShards: 15000000,
     trophyId: 'crystal',
     titleDe: 'Die komplette Erde',
     titleEn: 'Planet Earth',
     quoteDe: '„Jetzt gehört mir sogar die Statistik-Behörde!“',
     quoteEn: '"Now I even own the Department of Statistics!"',
+  },
+  {
+    id: 'moon',
+    era: 'cosmic',
+    costShards: 80000000,
+    titleDe: 'Mond als Vorgarten',
+    titleEn: 'Moon as Front Yard',
+    quoteDe: '„Wenig Schwerkraft – die Münze fliegt herrlich lange!“',
+    quoteEn: '"Low gravity—the coin stays in the air forever!"',
+  },
+  {
+    id: 'mars',
+    era: 'cosmic',
+    costShards: 500000000,
+    titleDe: 'Mars-Luxus-Resort',
+    titleEn: 'Mars Luxury Resort',
+    quoteDe: '„Roter Sand, roter Teppich, 100 % Ruhe vor Nachbarn.“',
+    quoteEn: '"Red sand, red carpet, 100% peace from neighbors."',
+  },
+  {
+    id: 'solar_system',
+    era: 'cosmic',
+    costShards: 5000000000,
+    titleDe: 'Das Sonnensystem',
+    titleEn: 'The Solar System',
+    quoteDe: '„Saturns Ringe passen perfekt zu meinem Goldzahn.“',
+    quoteEn: '"Saturn’s rings match my gold tooth wonderfully."',
+  },
+  {
+    id: 'galaxy',
+    era: 'cosmic',
+    costShards: 100000000000,
+    titleDe: 'Die Milchstraße',
+    titleEn: 'The Milky Way',
+    quoteDe: '„Und was kaufen wir morgen? Vielleicht das Konzept von Zufall!“',
+    quoteEn: '"And what shall we buy tomorrow? Maybe the concept of Chance itself!"',
   },
 ]
 
@@ -684,6 +756,32 @@ export const MECHANIC_POPUPS: Record<string, MechanicPopupDef> = {
     tipDe: 'Schau rechts im Tab „Build“ vorbei, um deinen ersten Begleiter auszurüsten!',
     tipEn: 'Open the "Build" tab on the right to equip your first Companion!',
   },
+  paparazzi_crisis_start: {
+    id: 'paparazzi_crisis_start',
+    titleDe: 'Krise: Paparazzi-Belagerung!',
+    titleEn: 'Crisis: Paparazzi Siege!',
+    badgeDe: 'Aktive Krise · -35 % Risiko-Rate',
+    badgeEn: 'Active Crisis · -35% Risk Rate',
+    bodyDe:
+      'Omi ist zu berühmt geworden! Überall blitzen Kameras und drücken deinen Risiko-Rate-Multiplikator um -35 %. Überwinde den Skandal mit 3 Beweisen (3er-Serie, Run ≤ 1 % / 1:100, Rate-Surge zünden) oder engagiere VIP-Bodyguards!',
+    bodyEn:
+      'Omi became too famous! Flashing cameras cut your Risk Rate multiplier by -35%. Beat the scandal with 3 proofs (3-hit streak, run ≤1% / 1:100, trigger Rate Surge) or hire VIP Bodyguards!',
+    tipDe: 'Belohnung: Paparazzi-Kamera fürs Ruhmregal + dauerhaft +20 % Risiko-Rate!',
+    tipEn: 'Reward: Paparazzi Camera for your Trophy Shelf + permanent +20% Risk Rate!',
+  },
+  paparazzi_crisis_won: {
+    id: 'paparazzi_crisis_won',
+    titleDe: 'Paparazzi ausgetrickst!',
+    titleEn: 'Paparazzi Outsmarted!',
+    badgeDe: 'Krise besiegt · Kamera-Trophäe',
+    badgeEn: 'Crisis Cleared · Camera Trophy',
+    bodyDe:
+      'Omi hat den Fotografen einfach die Kamera abgekauft! Die Paparazzi-Kamera glänzt jetzt im Ruhmregal und dein Risiko-Rate-Multiplikator steigt dauerhaft um +20 %!',
+    bodyEn:
+      'Omi simply bought the photographers’ camera! The Paparazzi Camera now shines on your Trophy Shelf and your Risk Rate multiplier permanently rises by +20%!',
+    tipDe: 'Alle Krisen-Trophäen bleiben auch über Ascents hinweg im Ruhmregal.',
+    tipEn: 'All crisis trophies stay on your Trophy Shelf across Ascents.',
+  },
   prestige: {
     id: 'prestige',
     titleDe: 'Ascension bereit: Omi dreht die Zeit zurück!',
@@ -753,6 +851,8 @@ export interface IdleState {
   bots: Record<GameId, BotMachineState>
   taxCrisis: TaxCrisisState
   everDefeatedTax: boolean
+  paparazziCrisis: TaxCrisisState
+  everDefeatedPaparazzi: boolean
   ascentPerks: Record<AscentPerkId, boolean>
   equippedCompanions: CompanionId[]
   heat: number // 0..100 (Verdachts-Pegel from Schnurri)
@@ -834,6 +934,12 @@ export function createInitialIdleState(nowMs = Date.now()): IdleState {
       proofs: [false, false, false],
     },
     everDefeatedTax: false,
+    paparazziCrisis: {
+      active: false,
+      defeated: false,
+      proofs: [false, false, false],
+    },
+    everDefeatedPaparazzi: false,
     ascentPerks: {
       slot_2: false,
       quantum_coin: false,
@@ -994,6 +1100,14 @@ export function getTaxCrisisMultiplier(state: IdleState): number {
   return Math.max(0.7, 1 - remaining * penaltyPerProof)
 }
 
+export function getPaparazziRateMultiplier(state: IdleState): number {
+  if (state.paparazziCrisis.defeated) return 1.2
+  if (!state.paparazziCrisis.active) return 1
+  const remaining = state.paparazziCrisis.proofs.filter((done) => !done).length
+  // 3 remaining = 0.65 (-35%), 2 = 0.77, 1 = 0.88
+  return Math.max(0.65, 1 - remaining * 0.116)
+}
+
 export function getKarmaMultiplier(state: IdleState): number {
   if (state.upgrades.karmaBoost <= 0) return 1
   const base = 1 + state.unlockedAchievements.length * 0.05 * state.upgrades.karmaBoost
@@ -1084,9 +1198,10 @@ function evaluateBucketAndAchievements(state: IdleState) {
       state.totalShardsThisPrestige >= item.costShards
     ) {
       state.checkedBucketIds.push(item.id)
-      // Dollar trophy is now exclusively earned by defeating the Tax Office Crisis!
-      if (item.trophyId && item.trophyId !== 'dollar') grantTrophy(state, item.trophyId)
-      if (item.id === 'croissant') grantAchievement(state, 'croissant_done')
+      // Dollar & Camera trophies are earned by defeating Tax Office & Paparazzi crises!
+      if (item.trophyId && item.trophyId !== 'dollar' && item.trophyId !== 'camera') {
+        grantTrophy(state, item.trophyId)
+      }
     }
   }
 
@@ -1110,19 +1225,45 @@ function evaluateBucketAndAchievements(state: IdleState) {
     state.taxCrisis.defeated = true
     state.everDefeatedTax = true
     grantTrophy(state, 'dollar')
-    grantAchievement(state, 'tax_defeated')
   }
 
-  if (state.totalHits >= 1) grantAchievement(state, 'first_hit')
+  // Trigger Paparazzi Crisis once Tax Crisis is defeated & player reaches 12,000 cycle shards
+  if (
+    !state.paparazziCrisis.active &&
+    !state.paparazziCrisis.defeated &&
+    (state.taxCrisis.defeated || state.everDefeatedTax) &&
+    state.totalShardsThisPrestige >= 12000
+  ) {
+    state.paparazziCrisis.active = true
+  }
+
+  // Paparazzi proof 3: Rate Surge active
+  if (state.paparazziCrisis.active && state.rateSurgeActiveLeft > 0) {
+    state.paparazziCrisis.proofs[2] = true
+  }
+
+  // Check if all 3 Paparazzi proofs are completed -> Victory!
+  if (
+    state.paparazziCrisis.active &&
+    !state.paparazziCrisis.defeated &&
+    state.paparazziCrisis.proofs.every(Boolean)
+  ) {
+    state.paparazziCrisis.active = false
+    state.paparazziCrisis.defeated = true
+    state.everDefeatedPaparazzi = true
+    grantTrophy(state, 'camera')
+  }
+
   if (state.manual.hits >= 4) {
-    grantAchievement(state, 'streak_4')
     grantTrophy(state, 'coin_gold')
   }
-  if (state.bestIdleRate >= 2.0) grantAchievement(state, 'high_rate_2')
-  if (state.upgrades.unlockDice > 0) grantAchievement(state, 'dice_unlocked')
-  if (state.upgrades.coinBot > 0) grantAchievement(state, 'first_machine')
-  if (state.lifetimeShards >= 1000) grantAchievement(state, 'shards_1k')
-  if (state.ascentsCount >= 1) grantAchievement(state, 'first_ascent')
+
+  // Evaluate all 105 structured Idle Achievements
+  for (const ach of ALL_IDLE_ACHIEVEMENTS) {
+    if (!state.unlockedAchievements.includes(ach.id) && ach.check(state)) {
+      state.unlockedAchievements.push(ach.id)
+    }
+  }
 }
 
 /**
@@ -1218,23 +1359,31 @@ export function performManualIdlePlay(
       next.equippedCompanions.includes('felix') && stepProbability <= 0.2501 ? 1.35 : 1
     const quantumCoinMult = next.ascentPerks.quantum_coin ? 1.25 : 1
     const kevinRateMult = next.equippedCompanions.includes('kevin') ? 1.6 : 1
+    const paparazziRateMult = getPaparazziRateMultiplier(next)
     const rateMult =
       getRateMultiplier(
         rateInfo.bitsPerMove,
         charm,
         next.upgrades.rateTuner,
         next.rateSurgeActiveLeft > 0,
-      ) * kevinRateMult
+      ) *
+      kevinRateMult *
+      paparazziRateMult
     const paoloStreak = next.equippedCompanions.includes('paolo') ? 0.15 : 0
     const perHitStreakSlope = 0.14 + next.upgrades.streakMomentum * 0.06 + paoloStreak
     const streakMult = 1 + Math.min(8, next.manual.hits * perHitStreakSlope)
     const critMult = isCrit ? 2 : 1
 
-    // Evaluate active Tax Office Crisis proofs on manual hits!
+    // Evaluate active Tax Office & Paparazzi Crisis proofs on manual hits!
     if (next.taxCrisis.active && !next.taxCrisis.defeated) {
       if (stepProbability <= 0.2501) next.taxCrisis.proofs[0] = true
       if (next.manual.hits >= 2 && rateInfo.bitsPerMove >= 2.0) next.taxCrisis.proofs[1] = true
       if (stepProbability <= 0.17) next.taxCrisis.proofs[2] = true
+    }
+    if (next.paparazziCrisis.active && !next.paparazziCrisis.defeated) {
+      if (next.manual.hits >= 3) next.paparazziCrisis.proofs[0] = true
+      if (next.manual.probability <= 0.0101) next.paparazziCrisis.proofs[1] = true
+      if (next.rateSurgeActiveLeft > 0) next.paparazziCrisis.proofs[2] = true
     }
 
     const normalGained =
@@ -1377,6 +1526,17 @@ export function settleTaxCrisisWithShards(prev: IdleState): IdleState {
   return next
 }
 
+export function settlePaparazziCrisisWithShards(prev: IdleState): IdleState {
+  if (!prev.paparazziCrisis.active || prev.paparazziCrisis.defeated || prev.shards < 15000) {
+    return prev
+  }
+  const next: IdleState = structuredClone(prev)
+  next.shards -= 15000
+  next.paparazziCrisis.proofs = [true, true, true]
+  evaluateBucketAndAchievements(next)
+  return next
+}
+
 export function performPrestige(prev: IdleState, charm: CharmId): IdleState {
   const cores = getPrestigeCoresAvailable(prev, charm)
   if (cores <= 0) return prev
@@ -1387,6 +1547,7 @@ export function performPrestige(prev: IdleState, charm: CharmId): IdleState {
   fresh.bestIdleProbability = prev.bestIdleProbability
   fresh.bestIdleRate = prev.bestIdleRate
   fresh.everDefeatedTax = prev.everDefeatedTax || prev.taxCrisis.defeated
+  fresh.everDefeatedPaparazzi = prev.everDefeatedPaparazzi || prev.paparazziCrisis.defeated
   fresh.ascentPerks = { ...prev.ascentPerks }
   fresh.equippedCompanions =
     prev.equippedCompanions.length > 0 ? [...prev.equippedCompanions] : ['herbert']

@@ -11,12 +11,12 @@ import {
   getCardPredictionProbability,
 } from '../game/engine'
 import type { Lang } from '../game/i18n'
+import { ALL_IDLE_ACHIEVEMENTS } from '../game/idleAchievements'
 import {
   BUCKET_LIST_ITEMS,
   getCurrentEra,
   getDiceMaxSidesForIdle,
   getKarmaMultiplier,
-  IDLE_ACHIEVEMENTS,
   TROPHY_DEFS,
   type BotStrategy,
   type IdleEra,
@@ -67,6 +67,8 @@ interface IdleCockpitProps {
   onBuyAscentPerk: (id: AscentPerkId) => void
   onPrestige: () => void
   onSettleTaxCrisis: () => void
+  onSettlePaparazziCrisis: () => void
+  onOpenAchievements: () => void
   onOpenHelp: () => void
 }
 
@@ -124,6 +126,8 @@ export function IdleCockpit({
   onBuyAscentPerk,
   onPrestige,
   onSettleTaxCrisis,
+  onSettlePaparazziCrisis,
+  onOpenAchievements,
   onOpenHelp,
 }: IdleCockpitProps) {
   const isEn = lang === 'en'
@@ -441,16 +445,21 @@ export function IdleCockpit({
           </div>
         </div>
 
-        {/* Karma & Idle Achievements Bar */}
-        <div className="px-card" style={{ padding: '12px 14px' }}>
+        {/* Karma & Idle Achievements Bar (opens 105-Achievement Book) */}
+        <button
+          type="button"
+          className="px-card"
+          style={{ padding: '12px 14px', width: '100%', cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
+          onClick={onOpenAchievements}
+        >
           <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 12 }}>
-            <span className="px-section-title">{isEn ? "Omi's Karma" : 'Omis Karma'}</span>
+            <span className="px-section-title">★ {isEn ? "Omi's Karma" : 'Omis Karma'}</span>
             <span className="mono">
-              {state.unlockedAchievements.length}/{IDLE_ACHIEVEMENTS.length} ·{' '}
+              {state.unlockedAchievements.length}/{ALL_IDLE_ACHIEVEMENTS.length} ·{' '}
               {getKarmaMultiplier(state).toFixed(2)}×
             </span>
           </div>
-        </div>
+        </button>
       </section>
 
       {/* CENTER COLUMN: Manual Pixel-Art Stage + Independent Machine Rack */}
@@ -489,6 +498,40 @@ export function IdleCockpit({
               <span className={`history-chip ${state.taxCrisis.proofs[2] ? 'hit' : 'miss'}`}>
                 {state.taxCrisis.proofs[2] ? '☑' : '☐'}{' '}
                 {isEn ? 'Hit ≤17% bet' : 'Treffer ≤17 %'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {state.paparazziCrisis.active && !state.paparazziCrisis.defeated && (
+          <div className="px-card px-crisis-banner" role="alert">
+            <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+              <span className="px-section-title" style={{ color: '#fda4af' }}>
+                📷 {isEn ? 'PAPARAZZI SIEGE ACTIVE' : 'PAPARAZZI-BELAGERUNG AKTIV'} (
+                -{Math.round(state.paparazziCrisis.proofs.filter((p) => !p).length * 11.6)} % Rate)
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '4px 9px', fontSize: 10 }}
+                disabled={state.shards < 15000}
+                onClick={onSettlePaparazziCrisis}
+              >
+                {isEn ? 'Bodyguards (15K)' : 'Bodyguards (15K)'}
+              </button>
+            </div>
+            <div className="px-crisis-proofs">
+              <span className={`history-chip ${state.paparazziCrisis.proofs[0] ? 'hit' : 'miss'}`}>
+                {state.paparazziCrisis.proofs[0] ? '☑' : '☐'}{' '}
+                {isEn ? '3+ Hit Streak' : '3er-Serie'}
+              </span>
+              <span className={`history-chip ${state.paparazziCrisis.proofs[1] ? 'hit' : 'miss'}`}>
+                {state.paparazziCrisis.proofs[1] ? '☑' : '☐'}{' '}
+                {isEn ? 'Run ≤ 1% (1:100)' : 'Run ≤ 1 % (1:100)'}
+              </span>
+              <span className={`history-chip ${state.paparazziCrisis.proofs[2] ? 'hit' : 'miss'}`}>
+                {state.paparazziCrisis.proofs[2] ? '☑' : '☐'}{' '}
+                {isEn ? 'Trigger Rate Surge' : 'Rate-Surge zünden'}
               </span>
             </div>
           </div>
