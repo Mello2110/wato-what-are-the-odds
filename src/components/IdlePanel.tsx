@@ -1,4 +1,11 @@
 import { useState } from 'react'
+import {
+  ASCENT_PERKS,
+  COMPANIONS,
+  getActiveSynergies,
+  type AscentPerkId,
+  type CompanionId,
+} from '../game/companions'
 import { calculateRunRate, formatCompact, formatPercent } from '../game/engine'
 import type { Lang } from '../game/i18n'
 import {
@@ -6,11 +13,13 @@ import {
   getBotIntervalSec,
   getCharmBonus,
   getKarmaMultiplier,
+  getMaxCompanionSlots,
   getPrestigeCoresAvailable,
   getPrestigeMultiplier,
   getRateMultiplier,
   getUpgradeCost,
   IDLE_UPGRADES,
+  isCompanionUnlocked,
   isUpgradeUnlocked,
   type BotStrategy,
   type IdleState,
@@ -28,6 +37,8 @@ interface IdlePanelProps {
   onToggleBot: (game: GameId) => void
   onSetBotStrategy: (game: GameId, strategy: BotStrategy) => void
   onSelectCharm: (charm: CharmId) => void
+  onToggleCompanion: (id: CompanionId) => void
+  onBuyAscentPerk: (id: AscentPerkId) => void
   onPrestige: () => void
   onOpenHelp?: () => void
 }
@@ -132,6 +143,8 @@ export function IdlePanel({
   onToggleBot,
   onSetBotStrategy,
   onSelectCharm,
+  onToggleCompanion,
+  onBuyAscentPerk,
   onPrestige,
   onOpenHelp,
 }: IdlePanelProps) {
@@ -143,12 +156,18 @@ export function IdlePanel({
   const hasAnyBot =
     state.upgrades.coinBot > 0 || state.upgrades.diceBot > 0 || state.upgrades.cardBot > 0
   const hasStrategyTab =
-    hasAnyBot || unlockedCharms.length > 1 || state.upgrades.rateTuner > 0
+    hasAnyBot ||
+    unlockedCharms.length > 1 ||
+    state.upgrades.rateTuner > 0 ||
+    state.ascentsCount >= 1
   const prestigeAvailable = getPrestigeCoresAvailable(state, equippedCharm)
   const hasPrestigeTab =
+    state.ascentsCount > 0 ||
     state.paradoxCores > 0 ||
     state.upgrades.cardBot > 0 ||
     state.totalShardsThisPrestige >= 2500
+  const maxCompanionSlots = getMaxCompanionSlots(state)
+  const activeSynergies = getActiveSynergies(state.equippedCompanions)
 
   const rateInfo = calculateRunRate(state.manual.probability, state.manual.hits)
   const rateMult = getRateMultiplier(
@@ -477,7 +496,12 @@ export function IdlePanel({
               const meta = BOT_LABELS[game]
               const level = state.upgrades[meta.upgId]
               const bot = state.bots[game]
-              const interval = getBotIntervalSec(game, level, equippedCharm)
+              const interval = getBotIntervalSec(
+                game,
+                level,
+                equippedCharm,
+                state.equippedCompanions,
+              )
               return (
                 <div key={game} className="idle-bot-card">
                   <div className="stack-row" style={{ justifyContent: 'space-between' }}>
@@ -553,7 +577,97 @@ export function IdlePanel({
 
         {tab === 'strategy' && (
           <div className="idle-upgrade-list">
-            <div className="field-label">
+            {/* Companions Section */}
+            <div className="stack-row" style={{ justifyContent: 'space-between' }}>
+              <div className="field-label" style={{ marginBottom: 0 }}>
+                {isEn ? 'Companions' : 'Begleiter'} ({state.equippedCompanions.length}/
+                {maxCompanionSlots})
+              </div>
+              {state.auditPenaltyLeft > 0 && (
+                <span className="history-chip miss" style={{ fontSize: 10 }}>
+                  🔒 {isEn ? 'Audit lock' : 'Prüf-Sperre'}
+                </span>
+              )}
+            </div>
+
+            {state.ascentsCount < 1 ? (
+              <div className="idle-upgrade-item idle-upgrade-locked">
+                <div className="idle-upgrade-info">
+                  <div className="idle-upgrade-title">
+                    🔒 {isEn ? 'Companion Guild' : 'Begleiter-Gilde'}
+                  </div>
+                  <p className="idle-upgrade-desc">
+                    {isEn
+                      ? 'Unlocks after your 1st Ascent ("Omi cannot do this alone again!").'
+                      : 'Wird ab dem 1. Ascent freigeschaltet („Allein schafft Omi das nicht nochmal!“).'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                {activeSynergies.length > 0 && (
+                  <div className="idle-bot-card" style={{ borderColor: 'var(--accent-border)' }}>
+                    <div className="px-section-title">
+                      {isEn ? 'Active Synergies' : 'Aktive Synergien'}
+                    </div>
+                    {activeSynergies.map((syn) => (
+                      <div key={syn.id} style={{ fontSize: 11, color: 'var(--mint)' }}>
+                        <strong>{isEn ? syn.nameEn : syn.nameDe}:</strong>{' '}
+                        {isEn ? syn.descEn : syn.descDe}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="choice-grid" style={{ gap: 6 }}>
+                  {COMPANIONS.map((comp) => {
+                    const unlocked = isCompanionUnlocked(state, comp.id)
+                    const equipped = state.equippedCompanions.includes(comp.id)
+                    return (
+                      <button
+                        key={comp.id}
+                        type="button"
+                        className={`choice-btn ${equipped ? 'selected' : ''}`}
+                        style={{
+                          padding: '6px 9px',
+                          fontSize: 11,
+                          opacity: unlocked ? 1 : 0.45,
+                        }}
+                        disabled={!unlocked || state.auditPenaltyLeft > 0}
+                        onClick={() => onToggleCompanion(comp.id)}
+                        onMouseEnter={() =>
+                          setHoveredInfo({
+                            category: unlocked
+                              ? isEn
+                                ? comp.roleEn
+                                : comp.roleDe
+                              : isEn
+                                ? 'Locked Companion'
+                                : 'Gesperrter Begleiter',
+                            title: `${comp.icon} ${isEn ? comp.nameEn : comp.nameDe}`,
+                            body: isEn ? comp.effectEn : comp.effectDe,
+                            meta: unlocked
+                              ? equipped
+                                ? isEn
+                                  ? 'Equipped (click to unequip)'
+                                  : 'Ausgerüstet (Klick zum Ablegen)'
+                                : isEn
+                                  ? 'Unlocked (click to equip)'
+                                  : 'Freigeschaltet (Klick zum Ausrüsten)'
+                              : `${isEn ? 'Unlock' : 'Freischaltung'}: ${isEn ? comp.unlockEn : comp.unlockDe}`,
+                          })
+                        }
+                        onMouseLeave={() => setHoveredInfo(null)}
+                      >
+                        {comp.icon} {isEn ? comp.nameEn.split(' ').slice(-1)[0] : comp.nameDe.split(' ').slice(-1)[0]}
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+
+            <div className="field-label" style={{ marginTop: 8 }}>
               {isEn ? 'Active Charm (Idle Bonus)' : 'Aktiver Charm (Idle-Bonus)'}
             </div>
             {unlockedCharms.map((c) => {
@@ -564,7 +678,7 @@ export function IdlePanel({
                   key={c}
                   type="button"
                   className={`choice-btn ${active ? 'selected' : ''}`}
-                  style={{ textAlign: 'left', width: '100%', padding: '9px 12px' }}
+                  style={{ textAlign: 'left', width: '100%', padding: '8px 10px' }}
                   onClick={() => onSelectCharm(c)}
                   onMouseEnter={() =>
                     setHoveredInfo({
@@ -580,7 +694,7 @@ export function IdlePanel({
                 </button>
               )
             })}
-            <div className="idle-upgrade-item" style={{ marginTop: 6 }}>
+            <div className="idle-upgrade-item" style={{ marginTop: 4 }}>
               <div className="idle-upgrade-info">
                 <div className="idle-upgrade-title">{isEn ? 'Idle Records' : 'Idle-Rekorde'}</div>
                 <p className="idle-upgrade-desc mono">
@@ -609,8 +723,8 @@ export function IdlePanel({
                   category: 'Ascent',
                   title: 'Paradox Ascent',
                   body: isEn
-                    ? 'Resets Shards & normal upgrades, but keeps Paradox Cores (+35% permanent Shards each), Achievements, and your Trophy Shelf!'
-                    : 'Setzt Shards & normale Upgrades zurück, behält aber Paradox-Kerne (+35 % permanente Shards je Kern), Erfolge und dein Ruhmregal!',
+                    ? 'Resets Shards & normal upgrades, but keeps Paradox Cores (+35% permanent Shards each), Companions, Achievements, and your Trophy Shelf!'
+                    : 'Setzt Shards & normale Upgrades zurück, behält aber Paradox-Kerne (+35 % permanente Shards je Kern), Begleiter, Erfolge und dein Ruhmregal!',
                 })
               }
               onMouseLeave={() => setHoveredInfo(null)}
@@ -639,6 +753,49 @@ export function IdlePanel({
                     : 'Ab 2,5K Shards'}
               </button>
             </div>
+
+            <div className="field-label" style={{ marginTop: 6 }}>
+              {isEn ? 'Ascension Skill Tree' : 'Ascension-Skill-Tree'}
+            </div>
+            {ASCENT_PERKS.map((perk) => {
+              const owned = state.ascentPerks[perk.id]
+              const reqMet = !perk.requires || state.ascentPerks[perk.requires]
+              const canBuy = !owned && reqMet && state.paradoxCores >= perk.costCores
+              return (
+                <div
+                  key={perk.id}
+                  className={`idle-upgrade-item ${!reqMet && !owned ? 'idle-upgrade-locked' : ''}`}
+                  onMouseEnter={() =>
+                    setHoveredInfo({
+                      category: 'Ascension-Perk',
+                      title: isEn ? perk.nameEn : perk.nameDe,
+                      body: isEn ? perk.descEn : perk.descDe,
+                      meta: owned
+                        ? isEn
+                          ? 'Active permanently'
+                          : 'Dauerhaft aktiv'
+                        : `${perk.costCores} Paradox Cores`,
+                    })
+                  }
+                  onMouseLeave={() => setHoveredInfo(null)}
+                >
+                  <div className="idle-upgrade-info">
+                    <div className="idle-upgrade-title">
+                      <span>{isEn ? perk.nameEn : perk.nameDe}</span>
+                    </div>
+                    <p className="idle-upgrade-desc">{isEn ? perk.descEn : perk.descDe}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn ${canBuy ? 'btn-primary' : 'btn-secondary'} idle-buy-btn`}
+                    disabled={!canBuy}
+                    onClick={() => onBuyAscentPerk(perk.id)}
+                  >
+                    {owned ? '✓' : `${perk.costCores} ★`}
+                  </button>
+                </div>
+              )
+            })}
           </div>
         )}
       </div>

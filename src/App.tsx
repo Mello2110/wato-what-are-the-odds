@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { IdleCockpit } from './components/IdleCockpit'
 import { Modal } from './components/Modal'
 import { PixelCoinSprite, PixelOmiPortrait } from './components/PixelArt'
+import type { AscentPerkId, CompanionId } from './game/companions'
 import { createFastRng, formatCompact } from './game/engine'
 import { TRANSLATIONS, type Lang } from './game/i18n'
 import {
+  buyAscentPerk,
   buyIdleUpgrade,
   computeOfflineProgress,
   createInitialIdleState,
@@ -16,6 +18,7 @@ import {
   restartManualIdleRun,
   settleTaxCrisisWithShards,
   tickIdleState,
+  toggleEquipCompanion,
   type BotStrategy,
   type IdleState,
   type IdleUpgradeId,
@@ -61,6 +64,13 @@ function loadIdleStateFromStorage(playerName?: string | null): IdleState {
             ? parsed.taxCrisis.proofs
             : base.taxCrisis.proofs,
       },
+      ascentPerks: { ...base.ascentPerks, ...(parsed.ascentPerks ?? {}) },
+      equippedCompanions: Array.isArray(parsed.equippedCompanions)
+        ? parsed.equippedCompanions
+        : [],
+      heat: typeof parsed.heat === 'number' ? parsed.heat : 0,
+      auditPenaltyLeft: typeof parsed.auditPenaltyLeft === 'number' ? parsed.auditPenaltyLeft : 0,
+      everDefeatedTax: Boolean(parsed.everDefeatedTax),
       checkedBucketIds: Array.isArray(parsed.checkedBucketIds) ? parsed.checkedBucketIds : [],
       unlockedTrophies: Array.isArray(parsed.unlockedTrophies) ? parsed.unlockedTrophies : [],
       unlockedAchievements: Array.isArray(parsed.unlockedAchievements)
@@ -349,8 +359,23 @@ export function App() {
   }
 
   const handleIdlePrestige = () => {
-    setIdleState((prev) => performPrestige(prev, idleCharm))
+    setIdleState((prev) => {
+      const next = performPrestige(prev, idleCharm)
+      if (next.ascentsCount === 1 && !next.seenPopups.includes('ascent_1_companions')) {
+        next.seenPopups = [...next.seenPopups, 'ascent_1_companions']
+        window.setTimeout(() => setActiveMechanicPopupId('ascent_1_companions'), 120)
+      }
+      return next
+    })
     pushToast(isEn ? 'Paradox Ascent complete!' : 'Paradox-Ascent abgeschlossen!')
+  }
+
+  const handleToggleCompanion = (id: CompanionId) => {
+    setIdleState((prev) => toggleEquipCompanion(prev, id))
+  }
+
+  const handleBuyAscentPerk = (id: AscentPerkId) => {
+    setIdleState((prev) => buyAscentPerk(prev, id))
   }
 
   const handleSettleTaxCrisis = () => {
@@ -603,6 +628,8 @@ export function App() {
           onToggleBot={handleToggleIdleBot}
           onSetBotStrategy={handleSetIdleBotStrategy}
           onSelectCharm={setIdleCharm}
+          onToggleCompanion={handleToggleCompanion}
+          onBuyAscentPerk={handleBuyAscentPerk}
           onPrestige={handleIdlePrestige}
           onSettleTaxCrisis={handleSettleTaxCrisis}
           onOpenHelp={() => setActiveMechanicPopupId('welcome_idle')}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { AscentPerkId, CompanionId } from '../game/companions'
 import {
   CARD_SUITS,
   evaluateCardDraw,
@@ -62,6 +63,8 @@ interface IdleCockpitProps {
   onToggleBot: (game: GameId) => void
   onSetBotStrategy: (game: GameId, strategy: BotStrategy) => void
   onSelectCharm: (charm: CharmId) => void
+  onToggleCompanion: (id: CompanionId) => void
+  onBuyAscentPerk: (id: AscentPerkId) => void
   onPrestige: () => void
   onSettleTaxCrisis: () => void
   onOpenHelp: () => void
@@ -117,6 +120,8 @@ export function IdleCockpit({
   onToggleBot,
   onSetBotStrategy,
   onSelectCharm,
+  onToggleCompanion,
+  onBuyAscentPerk,
   onPrestige,
   onSettleTaxCrisis,
   onOpenHelp,
@@ -485,6 +490,31 @@ export function IdleCockpit({
                 {state.taxCrisis.proofs[2] ? '☑' : '☐'}{' '}
                 {isEn ? 'Hit ≤17% bet' : 'Treffer ≤17 %'}
               </span>
+            </div>
+          </div>
+        )}
+
+        {(state.equippedCompanions.includes('schnurri') ||
+          state.heat > 0 ||
+          state.auditPenaltyLeft > 0) && (
+          <div className="px-card px-crisis-banner" style={{ padding: '8px 12px' }}>
+            <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+              <span className="px-section-title" style={{ color: '#fde047' }}>
+                {state.auditPenaltyLeft > 0
+                  ? `🚨 ${isEn ? 'AUDIT PENALTY (-50% Shards)' : 'BETRIEBSPRÜFUNG (-50 % Shards)'} · ${state.auditPenaltyLeft.toFixed(1)}s`
+                  : `🐱 ${isEn ? 'Smuggle Heat (Schnurri)' : 'Verdachts-Pegel (Schnurri)'}`}
+              </span>
+              <span className="mono" style={{ fontSize: 11 }}>
+                {Math.round(state.heat)}%
+              </span>
+            </div>
+            <div className="idle-progress-track">
+              <div
+                className="idle-progress-fill"
+                style={{
+                  width: `${Math.min(100, Math.round(state.heat))}%`,
+                }}
+              />
             </div>
           </div>
         )}
@@ -935,6 +965,8 @@ export function IdleCockpit({
           onToggleBot={onToggleBot}
           onSetBotStrategy={onSetBotStrategy}
           onSelectCharm={onSelectCharm}
+          onToggleCompanion={onToggleCompanion}
+          onBuyAscentPerk={onBuyAscentPerk}
           onPrestige={onPrestige}
           onOpenHelp={onOpenHelp}
         />

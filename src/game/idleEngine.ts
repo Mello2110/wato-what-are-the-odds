@@ -1,3 +1,9 @@
+import {
+  ASCENT_PERKS,
+  getActiveSynergies,
+  type AscentPerkId,
+  type CompanionId,
+} from './companions'
 import { calculateRunRate } from './engine'
 import type { CharmId, CoinSide, DiceSides, GameId } from './types'
 
@@ -665,6 +671,19 @@ export const MECHANIC_POPUPS: Record<string, MechanicPopupDef> = {
     tipDe: 'Schau links ins Ruhmregal: Das goldene $-Zeichen liegt jetzt im Schrank!',
     tipEn: 'Check the Trophy Shelf on the left: the Golden $ Seal is now displayed!',
   },
+  ascent_1_companions: {
+    id: 'ascent_1_companions',
+    titleDe: '„Allein schaff ich das nicht nochmal!“',
+    titleEn: '"I Can’t Do This Alone Again!"',
+    badgeDe: 'Ascent 1 · Begleiter-Gilde',
+    badgeEn: 'Ascent 1 · Companion Guild',
+    bodyDe:
+      'Nach dem 1. Ascent ruft Omi Erna Verstärkung! Dein 1. Begleiter-Slot ist jetzt offen und Nachbar Herbert steht bereit. Im Tab „Build“ kannst du 12 Begleiter freischalten – und im Tab „Ascent“ den 2. Slot für Synergien (wie Kater Schnurri + Finanzbeamter Müller für 100 %-Wetten!) kaufen.',
+    bodyEn:
+      'After Ascent 1, Omi calls in backup! Your 1st Companion Slot is open with Neighbor Herbert ready. Unlock 12 Companions in the "Build" tab—and buy the 2nd Slot in "Ascent" to unleash Synergies (like Whiskers + Auditor Müller for 100% bets!).',
+    tipDe: 'Schau rechts im Tab „Build“ vorbei, um deinen ersten Begleiter auszurüsten!',
+    tipEn: 'Open the "Build" tab on the right to equip your first Companion!',
+  },
   prestige: {
     id: 'prestige',
     titleDe: 'Ascension bereit: Omi dreht die Zeit zurück!',
@@ -733,6 +752,11 @@ export interface IdleState {
   upgrades: Record<IdleUpgradeId, number>
   bots: Record<GameId, BotMachineState>
   taxCrisis: TaxCrisisState
+  everDefeatedTax: boolean
+  ascentPerks: Record<AscentPerkId, boolean>
+  equippedCompanions: CompanionId[]
+  heat: number // 0..100 (Verdachts-Pegel from Schnurri)
+  auditPenaltyLeft: number // seconds of -50% penalty when Heat hits 100
   checkedBucketIds: string[]
   unlockedTrophies: TrophyId[]
   unlockedAchievements: string[]
@@ -809,6 +833,16 @@ export function createInitialIdleState(nowMs = Date.now()): IdleState {
       defeated: false,
       proofs: [false, false, false],
     },
+    everDefeatedTax: false,
+    ascentPerks: {
+      slot_2: false,
+      quantum_coin: false,
+      headstart_bot: false,
+      slot_3: false,
+    },
+    equippedCompanions: [],
+    heat: 0,
+    auditPenaltyLeft: 0,
     checkedBucketIds: [],
     unlockedTrophies: [],
     unlockedAchievements: [],
@@ -877,24 +911,108 @@ export function getCharmBonus(charm: CharmId): {
   }
 }
 
+export function getMaxCompanionSlots(state: IdleState): number {
+  if (state.ascentsCount < 1) return 0
+  let slots = 1
+  if (state.ascentPerks.slot_2) slots += 1
+  if (state.ascentPerks.slot_3) slots += 1
+  return slots
+}
+
+export function isCompanionUnlocked(state: IdleState, id: CompanionId): boolean {
+  if (state.ascentsCount < 1) return false
+  switch (id) {
+    case 'herbert':
+      return state.ascentsCount >= 1
+    case 'schnurri':
+      return state.unlockedAchievements.includes('omi_miscount')
+    case 'mueller':
+      return state.everDefeatedTax || state.taxCrisis.defeated
+    case 'walter':
+      return state.upgrades.coinBot >= 5
+    case 'lena':
+      return state.upgrades.coinBot >= 1 && state.upgrades.diceBot >= 1
+    case 'kevin':
+      return state.bestIdleRate >= 2.0
+    case 'gisela':
+      return state.upgrades.missShield >= 2
+    case 'paolo':
+      return state.runsCompleted >= 25
+    case 'felix':
+      return state.upgrades.unlockCard >= 1
+    case 'chronos':
+      return state.ascentsCount >= 2
+    case 'nova':
+      return state.ascentsCount >= 2 && state.upgrades.rateTuner >= 1
+    case 'fortuna':
+      return state.ascentsCount >= 2 && state.unlockedAchievements.length >= 8
+  }
+}
+
+export function toggleEquipCompanion(prev: IdleState, id: CompanionId): IdleState {
+  if (prev.auditPenaltyLeft > 0) return prev // Anti slot-swapping exploit during Audit!
+  if (!isCompanionUnlocked(prev, id)) return prev
+  const maxSlots = getMaxCompanionSlots(prev)
+  if (maxSlots <= 0) return prev
+
+  const next: IdleState = structuredClone(prev)
+  if (next.equippedCompanions.includes(id)) {
+    next.equippedCompanions = next.equippedCompanions.filter((c) => c !== id)
+    return next
+  }
+  if (next.equippedCompanions.length >= maxSlots) {
+    next.equippedCompanions = [...next.equippedCompanions.slice(1), id]
+  } else {
+    next.equippedCompanions.push(id)
+  }
+  return next
+}
+
+export function buyAscentPerk(prev: IdleState, perkId: AscentPerkId): IdleState {
+  const def = ASCENT_PERKS.find((p) => p.id === perkId)
+  if (!def || prev.ascentPerks[perkId]) return prev
+  if (def.requires && !prev.ascentPerks[def.requires]) return prev
+  if (prev.paradoxCores < def.costCores) return prev
+
+  const next: IdleState = structuredClone(prev)
+  next.paradoxCores -= def.costCores
+  next.ascentPerks[perkId] = true
+  if (perkId === 'quantum_coin' && next.upgrades.unlockMultiFlip === 0) {
+    next.upgrades.unlockMultiFlip = 1
+  }
+  if (perkId === 'headstart_bot' && next.upgrades.coinBot === 0) {
+    next.upgrades.coinBot = 1
+  }
+  return next
+}
+
 export function getTaxCrisisMultiplier(state: IdleState): number {
-  if (state.taxCrisis.defeated) return 1.15 // +15% permanent tax-free bonus!
+  if (state.taxCrisis.defeated) return 1.15
   if (!state.taxCrisis.active) return 1
   const remaining = state.taxCrisis.proofs.filter((done) => !done).length
-  // 3 remaining = 0.70 (-30%), 2 = 0.80 (-20%), 1 = 0.90 (-10%)
-  return Math.max(0.7, 1 - remaining * 0.1)
+  const penaltyPerProof = state.equippedCompanions.includes('mueller') ? 0.05 : 0.1
+  return Math.max(0.7, 1 - remaining * penaltyPerProof)
 }
 
 export function getKarmaMultiplier(state: IdleState): number {
   if (state.upgrades.karmaBoost <= 0) return 1
-  return 1 + state.unlockedAchievements.length * 0.05 * state.upgrades.karmaBoost
+  const base = 1 + state.unlockedAchievements.length * 0.05 * state.upgrades.karmaBoost
+  return state.equippedCompanions.includes('fortuna') ? 1 + (base - 1) * 2 : base
 }
 
-export function getBotIntervalSec(game: GameId, level: number, charm: CharmId): number {
+export function getBotIntervalSec(
+  game: GameId,
+  level: number,
+  charm: CharmId,
+  equippedCompanions: CompanionId[] = [],
+): number {
   if (level <= 0) return Infinity
   const base = game === 'coin' ? 2.0 : game === 'dice' ? 2.8 : 3.5
-  const speedBonus = getCharmBonus(charm).speedMult
-  return Math.max(0.1, base / (Math.pow(1.22, level - 1) * speedBonus))
+  let speedBonus = getCharmBonus(charm).speedMult
+  if (equippedCompanions.includes('walter')) speedBonus *= 1.3
+  const synergies = getActiveSynergies(equippedCompanions)
+  if (synergies.some((s) => s.id === 'overdrive')) speedBonus *= 1.25
+  return Math.max(0.08, base / (Math.pow(1.22, level - 1) * speedBonus))
 }
 
 export function getStrategyStepProbability(
@@ -990,6 +1108,7 @@ function evaluateBucketAndAchievements(state: IdleState) {
   ) {
     state.taxCrisis.active = false
     state.taxCrisis.defeated = true
+    state.everDefeatedTax = true
     grantTrophy(state, 'dollar')
     grantAchievement(state, 'tax_defeated')
   }
@@ -1024,6 +1143,37 @@ export function performManualIdlePlay(
   const stepBits = stepProbability >= 1 ? 0 : -Math.log2(Math.max(stepProbability, 1e-12))
   if (stepProbability >= 1) {
     grantAchievement(next, 'omi_miscount')
+    // Dr. Nova: 100% bets charge +15% Rate Surge!
+    if (next.equippedCompanions.includes('nova') && next.rateSurgeActiveLeft <= 0) {
+      next.rateSurgeCharge = Math.min(1, next.rateSurgeCharge + 0.15)
+      if (next.rateSurgeCharge >= 1) {
+        next.rateSurgeCharge = 0
+        const surgeDur = (8 + next.upgrades.rateTuner * 0.8) * (next.equippedCompanions.includes('chronos') ? 1.5 : 1)
+        next.rateSurgeActiveLeft = surgeDur
+      }
+    }
+  }
+
+  const synergies = getActiveSynergies(next.equippedCompanions)
+  const hasSchnurri = next.equippedCompanions.includes('schnurri')
+  const hasShredder = synergies.some((s) => s.id === 'shredder')
+  const auditMult = next.auditPenaltyLeft > 0 ? 0.5 : 1
+
+  // Kater Schnurri: skims Shards on EVERY move (including 100% bets!), builds escalating Heat
+  let smuggledShards = 0
+  if (hasSchnurri && hit) {
+    const heatEscalation = stepProbability >= 1 ? 18 + next.heat * 0.22 : 7
+    next.heat = Math.min(100, next.heat + heatEscalation)
+    const ampMult = 1 + next.upgrades.shardAmp * 0.25
+    const prestigeMult = getPrestigeMultiplier(next.paradoxCores)
+    const karmaMult = getKarmaMultiplier(next)
+    smuggledShards =
+      6 * ampMult * prestigeMult * karmaMult * (hasShredder ? 1.45 : 1) * auditMult
+
+    if (next.heat >= 100) {
+      next.heat = 40
+      next.auditPenaltyLeft = 10
+    }
   }
 
   if (hit) {
@@ -1031,7 +1181,8 @@ export function performManualIdlePlay(
     next.manual.hits += 1
     next.totalHits += 1
 
-    const critProb = Math.min(0.3, next.upgrades.critChance * 0.03)
+    const extraCrit = synergies.some((s) => s.id === 'daredevil') ? 0.15 : 0
+    const critProb = Math.min(0.6, next.upgrades.critChance * 0.03 + extraCrit)
     const isCrit = Math.random() < critProb
 
     const rateInfo = calculateRunRate(next.manual.probability, next.manual.hits)
@@ -1052,7 +1203,8 @@ export function performManualIdlePlay(
       )
       if (next.rateSurgeCharge >= 1) {
         next.rateSurgeCharge = 0
-        next.rateSurgeActiveLeft = 8 + next.upgrades.rateTuner * 0.8
+        const surgeDur = (8 + next.upgrades.rateTuner * 0.8) * (next.equippedCompanions.includes('chronos') ? 1.5 : 1)
+        next.rateSurgeActiveLeft = surgeDur
       }
     }
 
@@ -1061,13 +1213,20 @@ export function performManualIdlePlay(
     const karmaMult = getKarmaMultiplier(next)
     const taxMult = getTaxCrisisMultiplier(next)
     const charmShard = getCharmBonus(charm).shardMult
-    const rateMult = getRateMultiplier(
-      rateInfo.bitsPerMove,
-      charm,
-      next.upgrades.rateTuner,
-      next.rateSurgeActiveLeft > 0,
-    )
-    const perHitStreakSlope = 0.14 + next.upgrades.streakMomentum * 0.06
+    const herbertMult = next.equippedCompanions.includes('herbert') ? 1.15 : 1
+    const felixMult =
+      next.equippedCompanions.includes('felix') && stepProbability <= 0.2501 ? 1.35 : 1
+    const quantumCoinMult = next.ascentPerks.quantum_coin ? 1.25 : 1
+    const kevinRateMult = next.equippedCompanions.includes('kevin') ? 1.6 : 1
+    const rateMult =
+      getRateMultiplier(
+        rateInfo.bitsPerMove,
+        charm,
+        next.upgrades.rateTuner,
+        next.rateSurgeActiveLeft > 0,
+      ) * kevinRateMult
+    const paoloStreak = next.equippedCompanions.includes('paolo') ? 0.15 : 0
+    const perHitStreakSlope = 0.14 + next.upgrades.streakMomentum * 0.06 + paoloStreak
     const streakMult = 1 + Math.min(8, next.manual.hits * perHitStreakSlope)
     const critMult = isCrit ? 2 : 1
 
@@ -1078,8 +1237,22 @@ export function performManualIdlePlay(
       if (stepProbability <= 0.17) next.taxCrisis.proofs[2] = true
     }
 
-    const gained =
-      stepBits * 4 * ampMult * prestigeMult * karmaMult * taxMult * charmShard * rateMult * streakMult * critMult
+    const normalGained =
+      stepBits *
+      4 *
+      ampMult *
+      prestigeMult *
+      karmaMult *
+      taxMult *
+      charmShard *
+      herbertMult *
+      felixMult *
+      quantumCoinMult *
+      rateMult *
+      streakMult *
+      critMult *
+      auditMult
+    const gained = normalGained + smuggledShards
     next.shards += gained
     next.totalShardsThisPrestige += gained
     next.lifetimeShards += gained
@@ -1102,7 +1275,8 @@ export function performManualIdlePlay(
   // Miss on manual table: check Miss Shield
   if (next.upgrades.missShield > 0 && next.shieldReady) {
     next.shieldReady = false
-    next.shieldCooldownLeft = getShieldCooldownSec(next.upgrades.missShield, charm)
+    const giselaMult = next.equippedCompanions.includes('gisela') ? 0.6 : 1
+    next.shieldCooldownLeft = getShieldCooldownSec(next.upgrades.missShield, charm) * giselaMult
     next.manual.lastCalc = {
       baseBits: 0,
       rateMult: 1,
@@ -1118,7 +1292,8 @@ export function performManualIdlePlay(
   }
 
   next.runsCompleted += 1
-  const consolationPct = Math.min(0.9, next.upgrades.consolation * 0.15)
+  const paoloBonus = next.equippedCompanions.includes('paolo') ? 0.2 : 0
+  const consolationPct = Math.min(0.95, next.upgrades.consolation * 0.15 + paoloBonus)
   const consolationShards = next.manual.streakShards * consolationPct
   if (consolationShards > 0) {
     next.shards += consolationShards
@@ -1211,9 +1386,16 @@ export function performPrestige(prev: IdleState, charm: CharmId): IdleState {
   fresh.lifetimeShards = prev.lifetimeShards
   fresh.bestIdleProbability = prev.bestIdleProbability
   fresh.bestIdleRate = prev.bestIdleRate
+  fresh.everDefeatedTax = prev.everDefeatedTax || prev.taxCrisis.defeated
+  fresh.ascentPerks = { ...prev.ascentPerks }
+  fresh.equippedCompanions =
+    prev.equippedCompanions.length > 0 ? [...prev.equippedCompanions] : ['herbert']
   fresh.unlockedTrophies = [...prev.unlockedTrophies]
   fresh.unlockedAchievements = [...prev.unlockedAchievements]
   fresh.seenPopups = [...prev.seenPopups]
+  // Apply permanent Ascent Perks on fresh cycle
+  if (fresh.ascentPerks.quantum_coin) fresh.upgrades.unlockMultiFlip = 1
+  if (fresh.ascentPerks.headstart_bot) fresh.upgrades.coinBot = 1
   evaluateBucketAndAchievements(fresh)
   return fresh
 }
@@ -1261,6 +1443,18 @@ export function tickIdleState(
     next.rateSurgeActiveLeft = Math.max(0, next.rateSurgeActiveLeft - deltaSeconds)
   }
 
+  // Heat decay (natural + Auditor Müller + Akten-Schredder synergy) & Audit Penalty countdown
+  const synergies = getActiveSynergies(next.equippedCompanions)
+  if (next.heat > 0) {
+    let decayPerSec = 2.5
+    if (next.equippedCompanions.includes('mueller')) decayPerSec += 8
+    if (synergies.some((s) => s.id === 'shredder')) decayPerSec += 4
+    next.heat = Math.max(0, next.heat - decayPerSec * deltaSeconds)
+  }
+  if (next.auditPenaltyLeft > 0) {
+    next.auditPenaltyLeft = Math.max(0, next.auditPenaltyLeft - deltaSeconds)
+  }
+
   // Manual table Auto-Restart countdown (independent of bots)
   if (next.manual.runEnded && next.upgrades.autoRestart > 0) {
     next.manual.autoRestartTimerLeft = Math.max(0, next.manual.autoRestartTimerLeft - deltaSeconds)
@@ -1284,7 +1478,18 @@ export function tickIdleState(
   const karmaMult = getKarmaMultiplier(next)
   const taxMult = getTaxCrisisMultiplier(next)
   const charmShard = getCharmBonus(charm).shardMult
-  const critProb = Math.min(0.3, next.upgrades.critChance * 0.03)
+  const herbertMult = next.equippedCompanions.includes('herbert') ? 1.15 : 1
+  const auditMult = next.auditPenaltyLeft > 0 ? 0.5 : 1
+  const activeBotsCount = (
+    [
+      ['coin', 'coinBot'],
+      ['dice', 'diceBot'],
+      ['card', 'cardBot'],
+    ] as [GameId, IdleUpgradeId][]
+  ).filter(([g, u]) => next.upgrades[u] > 0 && next.bots[g].enabled).length
+  const lenaMult = next.equippedCompanions.includes('lena') && activeBotsCount >= 2 ? 1.25 : 1
+  const extraCrit = synergies.some((s) => s.id === 'daredevil') ? 0.15 : 0
+  const critProb = Math.min(0.6, next.upgrades.critChance * 0.03 + extraCrit)
   const perHitStreakSlope = 0.12 + next.upgrades.streakMomentum * 0.06
 
   for (const [game, upgId] of botEntries) {
@@ -1298,7 +1503,7 @@ export function tickIdleState(
       continue
     }
 
-    const interval = getBotIntervalSec(game, level, charm)
+    const interval = getBotIntervalSec(game, level, charm, next.equippedCompanions)
     bot.timerSec += deltaSeconds
     const stepsDue = Math.floor(bot.timerSec / interval)
     if (stepsDue <= 0) continue
@@ -1338,7 +1543,19 @@ export function tickIdleState(
           }
           const streakMult = 1 + Math.min(6, bot.currentHits * perHitStreakSlope)
           const gained =
-            stepBits * 3 * ampMult * prestigeMult * karmaMult * taxMult * charmShard * rateMult * streakMult * (isCrit ? 2 : 1)
+            stepBits *
+            3 *
+            ampMult *
+            prestigeMult *
+            karmaMult *
+            taxMult *
+            charmShard *
+            herbertMult *
+            lenaMult *
+            auditMult *
+            rateMult *
+            streakMult *
+            (isCrit ? 2 : 1)
           next.shards += gained
           next.totalShardsThisPrestige += gained
           next.lifetimeShards += gained
@@ -1364,7 +1581,19 @@ export function tickIdleState(
         next.upgrades.rateTuner,
         next.rateSurgeActiveLeft > 0,
       )
-      const gained = expectedHits * stepBits * 3 * ampMult * prestigeMult * karmaMult * taxMult * charmShard * rateMult
+      const gained =
+        expectedHits *
+        stepBits *
+        3 *
+        ampMult *
+        prestigeMult *
+        karmaMult *
+        taxMult *
+        charmShard *
+        herbertMult *
+        lenaMult *
+        auditMult *
+        rateMult
       next.shards += gained
       next.totalShardsThisPrestige += gained
       next.lifetimeShards += gained
@@ -1396,7 +1625,8 @@ export function computeOfflineProgress(
     return { nextState: { ...prev, lastTickAt: nowMs }, elapsedSec: 0, shardsEarned: 0 }
   }
   const cappedSec = Math.min(rawElapsedSec, 8 * 3600)
-  const efficiency = Math.min(1, 0.5 + prev.upgrades.offlineCap * 0.1)
+  const chronosBonus = prev.equippedCompanions.includes('chronos') ? 0.25 : 0
+  const efficiency = Math.min(1.25, 0.5 + prev.upgrades.offlineCap * 0.1 + chronosBonus)
   const effectiveSec = cappedSec * efficiency
   const beforeShards = prev.shards
   const nextState = tickIdleState(prev, effectiveSec, charm, rng)
