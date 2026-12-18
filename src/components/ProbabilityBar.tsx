@@ -44,15 +44,17 @@ export function ProbabilityBar({
 
         <div style={{ textAlign: 'center' }}>
           <div className="field-label" style={{ marginBottom: 4 }}>
-            {isEn ? 'Risk Rate' : 'Risiko-Rate'}
+            {isEn ? 'Risk Bonus' : 'Risiko-Bonus'}
           </div>
           <div className="prob-rate mono">
             {hitCount === 0
-              ? '—'
-              : `${rate.bitsPerMove.toFixed(2).replace('.', isEn ? '.' : ',')} bit/${isEn ? 'move' : 'Zug'}`}
+              ? '×1,00'
+              : `×${(1 + Math.min(3.5, rate.bitsPerMove * 0.24)).toFixed(2).replace('.', isEn ? '.' : ',')}`}
           </div>
           <div className="prob-rate-sub mono">
-            {hitCount > 0 ? `${isEn ? 'Avg' : 'Ø'} ${formatPercent(rate.effectiveMoveProb)}` : '\u00A0'}
+            {hitCount > 0
+              ? `${formatOdds(rate.effectiveMoveProb)} · ${rate.bitsPerMove.toFixed(1).replace('.', isEn ? '.' : ',')} bit`
+              : '\u00A0'}
           </div>
         </div>
 

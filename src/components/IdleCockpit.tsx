@@ -21,12 +21,17 @@ import {
   BUCKET_LIST_ITEMS,
   getCurrentEra,
   getDiceMaxSidesForIdle,
+  getExpectedTotalSps,
   getKarmaMultiplier,
   getMaxCompanionSlots,
+  getMultiplierBreakdown,
+  getTowerStats,
+  TOWER_DEFS,
   type BotStrategy,
   type IdleEra,
   type IdleState,
   type IdleUpgradeId,
+  type TowerId,
 } from '../game/idleEngine'
 import type {
   CardColor,
@@ -46,6 +51,7 @@ import {
   PixelDiceSprite,
   PixelIcon,
   PixelOmiPortrait,
+  PixelTowerSprite,
 } from './PixelArt'
 import { ProbabilityBar } from './ProbabilityBar'
 
@@ -64,9 +70,10 @@ interface IdleCockpitProps {
     hit: boolean
   }) => void
   onManualRestart: () => void
-  onBuyUpgrade: (id: IdleUpgradeId) => void
-  onToggleBot: (game: GameId) => void
-  onSetBotStrategy: (game: GameId, strategy: BotStrategy) => void
+  onBuyUpgrade: (id: IdleUpgradeId, amount?: 1 | 5 | 'max') => void
+  onBuyShelfUpgrade: (shelfId: string) => void
+  onToggleBot: (tower: TowerId) => void
+  onSetBotStrategy: (tower: TowerId, strategy: BotStrategy) => void
   onSelectCharm: (charm: CharmId) => void
   onToggleCompanion: (id: CompanionId) => void
   onBuyAscentPerk: (id: AscentPerkId) => void
@@ -106,6 +113,7 @@ export function IdleCockpit({
   onManualPlay,
   onManualRestart,
   onBuyUpgrade,
+  onBuyShelfUpgrade,
   onToggleBot,
   onSetBotStrategy,
   onSelectCharm,
@@ -145,7 +153,9 @@ export function IdleCockpit({
   })
 
   const [hoveredCompSlot, setHoveredCompSlot] = useState<number | null>(null)
-  const [panelTab, setPanelTab] = useState<IdlePanelTab>('upgrades')
+  const [panelTab, setPanelTab] = useState<IdlePanelTab>('shop')
+  const [showMultBreakdown, setShowMultBreakdown] = useState(false)
+  const [showFullBucket, setShowFullBucket] = useState(false)
 
   const diceUnlocked = state.upgrades.unlockDice > 0
   const cardUnlocked = state.upgrades.unlockCard > 0
@@ -292,22 +302,30 @@ export function IdleCockpit({
     ? Math.min(100, Math.round((state.totalShardsThisPrestige / nextBucket.costShards) * 100))
     : 100
 
-  const unlockedMachines: { game: GameId; title: string; level: number }[] = [
-    ...(state.upgrades.coinBot > 0
-      ? [{ game: 'coin' as GameId, title: isEn ? 'Coin Machine' : 'Münz-Automat', level: state.upgrades.coinBot }]
-      : []),
-    ...(state.upgrades.diceBot > 0
-      ? [{ game: 'dice' as GameId, title: isEn ? 'Dice Machine' : 'Würfel-Automat', level: state.upgrades.diceBot }]
-      : []),
-    ...(state.upgrades.cardBot > 0
-      ? [{ game: 'card' as GameId, title: isEn ? 'Card Machine' : 'Karten-Automat', level: state.upgrades.cardBot }]
-      : []),
-  ]
+  const unlockedMachines = TOWER_DEFS.filter((t) => state.upgrades[t.upgradeId] > 0).map((t) => ({
+    id: t.id,
+    title: isEn ? t.nameEn : t.nameDe,
+    level: state.upgrades[t.upgradeId],
+    stats: getTowerStats(state, t.id, equippedCharm),
+  }))
+
+  const expectedTotalSps = getExpectedTotalSps(state, equippedCharm)
+  const multBreakdown = getMultiplierBreakdown(state, equippedCharm)
 
   const availableDiceSizes = getDiceMaxSidesForIdle(state)
   const calc = state.manual.lastCalc
   const maxCompSlots = getMaxCompanionSlots(state)
   const activeSynergies = getActiveSynergies(state.equippedCompanions)
+
+  // Show at most 1 priority crisis banner at a time to avoid visual overload
+  const activeCrisis: 'tax' | 'paparazzi' | 'heat' | null =
+    state.taxCrisis.active && !state.taxCrisis.defeated
+      ? 'tax'
+      : state.paparazziCrisis.active && !state.paparazziCrisis.defeated
+        ? 'paparazzi'
+        : state.equippedCompanions.includes('schnurri') || state.heat > 0 || state.auditPenaltyLeft > 0
+          ? 'heat'
+          : null
 
   return (
     <div className="wato-cockpit" data-idle-era={era}>
@@ -332,19 +350,66 @@ export function IdleCockpit({
           </div>
         </div>
 
-        {/* Bucket List */}
-        <div className="px-card bucket-card">
-          <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-            <span className="px-section-title">
-              {isEn ? "Omi's Bucket List" : 'Omis Bucket List'}
-            </span>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              {state.checkedBucketIds.length}/{BUCKET_LIST_ITEMS.length}
+        {/* Primary Economy & Multiplier Breakdown Card */}
+        <div className="px-card px-econ-card">
+          <div className="stack-row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <span className="px-section-title">Odds-Shards</span>
+            <span className="mono px-econ-sps">
+              Ø +{formatCompact(expectedTotalSps > 0 ? expectedTotalSps : state.shardsPerSecond, lang)}/s
             </span>
           </div>
+          <div className="px-econ-big mono">{formatCompact(state.shards, lang)}</div>
+          <button
+            type="button"
+            className={`px-mult-toggle ${showMultBreakdown ? 'open' : ''}`}
+            onClick={() => setShowMultBreakdown((v) => !v)}
+          >
+            <span>
+              {isEn ? 'Total Multiplier' : 'Gesamt-Bonus'}:{' '}
+              <strong className="mono">
+                ×{multBreakdown.total.toFixed(2).replace('.', isEn ? '.' : ',')}
+              </strong>
+            </span>
+            <span className="mono" style={{ fontSize: 10, opacity: 0.78 }}>
+              {showMultBreakdown ? '▲' : '▼'} {isEn ? 'Details' : 'Details'}
+            </span>
+          </button>
 
-          {nextBucket && (
-            <div className="bucket-next-box">
+          {showMultBreakdown && (
+            <div className="px-mult-breakdown">
+              {multBreakdown.items.map((item) => (
+                <div
+                  key={item.id}
+                  className={`px-mult-row ${item.isPenalty ? 'penalty' : ''}`}
+                >
+                  <span>{isEn ? item.labelEn : item.labelDe}</span>
+                  <span className="mono">
+                    ×{item.value.toFixed(2).replace('.', isEn ? '.' : ',')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Focused Next Goal (Bucket List) */}
+        <div className={`px-card bucket-card ${showFullBucket ? 'expanded' : 'compact'}`}>
+          <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+            <span className="px-section-title">
+              {isEn ? 'Next Goal' : 'Nächstes Ziel'}
+            </span>
+            <button
+              type="button"
+              className="px-mini-link mono"
+              onClick={() => setShowFullBucket((v) => !v)}
+            >
+              {state.checkedBucketIds.length}/{BUCKET_LIST_ITEMS.length}{' '}
+              {showFullBucket ? '▲' : '▼'}
+            </button>
+          </div>
+
+          {nextBucket ? (
+            <div className="bucket-next-box" style={{ marginBottom: showFullBucket ? 8 : 0 }}>
               <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 12 }}>
                 <strong>{isEn ? nextBucket.titleEn : nextBucket.titleDe}</strong>
                 <span className="mono">{nextBucketPct}%</span>
@@ -357,22 +422,30 @@ export function IdleCockpit({
                 {formatCompact(nextBucket.costShards, lang)} Shards
               </div>
             </div>
+          ) : (
+            <div className="bucket-next-box" style={{ marginBottom: showFullBucket ? 8 : 0 }}>
+              <strong style={{ color: 'var(--mint)', fontSize: 12 }}>
+                {isEn ? 'All Bucket List Goals Complete!' : 'Alle Bucket-List-Ziele erreicht!'}
+              </strong>
+            </div>
           )}
 
-          <div className="bucket-list-scroll">
-            {BUCKET_LIST_ITEMS.map((item) => {
-              const done = state.checkedBucketIds.includes(item.id)
-              return (
-                <div key={item.id} className={`bucket-row ${done ? 'done' : ''}`}>
-                  <PixelIcon name={done ? 'check' : 'box'} size={12} />
-                  <span style={{ flex: 1 }}>{isEn ? item.titleEn : item.titleDe}</span>
-                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
-                    {formatCompact(item.costShards, lang)}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+          {showFullBucket && (
+            <div className="bucket-list-scroll">
+              {BUCKET_LIST_ITEMS.map((item) => {
+                const done = state.checkedBucketIds.includes(item.id)
+                return (
+                  <div key={item.id} className={`bucket-row ${done ? 'done' : ''}`}>
+                    <PixelIcon name={done ? 'check' : 'box'} size={12} />
+                    <span style={{ flex: 1 }}>{isEn ? item.titleEn : item.titleDe}</span>
+                    <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
+                      {formatCompact(item.costShards, lang)}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
 
         {/* Omi's Companion Team Slots (Replaces Trophy Shelf in Left Column!) */}
@@ -396,7 +469,7 @@ export function IdleCockpit({
                   key={slotIdx}
                   type="button"
                   className={`companion-slot-btn ${compDef ? 'filled' : unlocked ? 'open' : 'locked'}`}
-                  onClick={() => setPanelTab('strategy')}
+                  onClick={() => setPanelTab('team')}
                   onMouseEnter={() => setHoveredCompSlot(slotIdx)}
                   onMouseLeave={() => setHoveredCompSlot(null)}
                 >
@@ -449,8 +522,8 @@ export function IdleCockpit({
                     <strong>{isEn ? 'Open Slot' : 'Freier Begleiter-Slot'}</strong>
                     <span>
                       {isEn
-                        ? 'Click to open the Build tab and equip a Companion.'
-                        : 'Klicken, um im Tab „Build“ einen Begleiter auszurüsten.'}
+                        ? 'Click to open the Team tab and equip a Companion.'
+                        : 'Klicken, um im Tab „Team“ einen Begleiter auszurüsten.'}
                     </span>
                   </>
                 ) : (
@@ -518,7 +591,7 @@ export function IdleCockpit({
 
       {/* CENTER COLUMN: Manual Pixel-Art Stage + Independent Machine Rack */}
       <section className="cockpit-col cockpit-stage-col" aria-label={isEn ? 'Play Table' : 'Spieltisch'}>
-        {state.taxCrisis.active && !state.taxCrisis.defeated && (
+        {activeCrisis === 'tax' && (
           <div className="px-card px-crisis-banner" role="alert">
             <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
               <span className="px-section-title stack-row" style={{ color: '#fda4af', gap: 6 }}>
@@ -545,7 +618,7 @@ export function IdleCockpit({
               </span>
               <span className={`history-chip stack-row ${state.taxCrisis.proofs[1] ? 'hit' : 'miss'}`}>
                 <PixelIcon name={state.taxCrisis.proofs[1] ? 'check' : 'box'} size={11} />
-                <span>{isEn ? 'Rate ≥2.0 (2+ hits)' : 'Rate ≥2,0 (2+ Hits)'}</span>
+                <span>{isEn ? 'Risk ≥2.0 (2+ hits)' : 'Risiko ≥2,0 (2+ Hits)'}</span>
               </span>
               <span className={`history-chip stack-row ${state.taxCrisis.proofs[2] ? 'hit' : 'miss'}`}>
                 <PixelIcon name={state.taxCrisis.proofs[2] ? 'check' : 'box'} size={11} />
@@ -555,14 +628,14 @@ export function IdleCockpit({
           </div>
         )}
 
-        {state.paparazziCrisis.active && !state.paparazziCrisis.defeated && (
+        {activeCrisis === 'paparazzi' && (
           <div className="px-card px-crisis-banner" role="alert">
             <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
               <span className="px-section-title stack-row" style={{ color: '#fda4af', gap: 6 }}>
                 <PixelIcon name="camera" size={13} color="#fda4af" />
                 <span>
                   {isEn ? 'PAPARAZZI SIEGE ACTIVE' : 'PAPARAZZI-BELAGERUNG AKTIV'} (
-                  -{Math.round(state.paparazziCrisis.proofs.filter((p) => !p).length * 11.6)} % Rate)
+                  -{Math.round(state.paparazziCrisis.proofs.filter((p) => !p).length * 11.6)} % Bonus)
                 </span>
               </span>
               <button
@@ -592,9 +665,7 @@ export function IdleCockpit({
           </div>
         )}
 
-        {(state.equippedCompanions.includes('schnurri') ||
-          state.heat > 0 ||
-          state.auditPenaltyLeft > 0) && (
+        {activeCrisis === 'heat' && (
           <div className="px-card px-crisis-banner" style={{ padding: '8px 12px' }}>
             <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
               <span className="px-section-title stack-row" style={{ color: '#fde047', gap: 6 }}>
@@ -723,7 +794,7 @@ export function IdleCockpit({
                         ? isEn
                           ? '100% Bet = 0 Shards!'
                           : '100 %-Wette = 0 Shards!'
-                        : `${calc.baseBits.toFixed(2)} bit × ${calc.rateMult.toFixed(2)}× Rate × ${calc.streakMult.toFixed(2)}× Streak`}
+                        : `×${calc.rateMult.toFixed(2)} ${isEn ? 'Risk' : 'Risiko'} · ×${calc.streakMult.toFixed(2)} ${isEn ? 'Streak' : 'Serie'}`}
                     </span>
                   </div>
                 ) : (
@@ -979,96 +1050,71 @@ export function IdleCockpit({
           hitCountOverride={state.manual.hits}
         />
 
-        {/* Independent Background Machine Rack (Only powers on when machines are unlocked!) */}
+        {/* Visual Background Machine Rack (Clean CRT Display — Controls live in the Workshop Ladder!) */}
         {unlockedMachines.length > 0 && (
           <div className="px-card cockpit-rack">
-            <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+            <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
               <span className="px-section-title">
-                {isEn ? 'Background Machine Rack' : 'Maschinen-Rack (Hintergrund)'}
+                {isEn ? 'Live Machine Floor' : 'Automaten-Halle (Live)'}
               </span>
-              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                {unlockedMachines.length}/3 {isEn ? 'Online' : 'Aktiv'}
+              <span className="mono" style={{ fontSize: 11, color: 'var(--accent-hover)' }}>
+                {unlockedMachines.filter((m) => state.bots[m.id]?.enabled).length}/{TOWER_DEFS.length}{' '}
+                {isEn ? 'Online' : 'Aktiv'} · Ø +{formatCompact(expectedTotalSps, lang)}/s
               </span>
             </div>
 
             <div className="machine-rack-grid">
-              {unlockedMachines.map(({ game, title, level }) => {
-                const bot = state.bots[game]
+              {unlockedMachines.map(({ id, title, level, stats }) => {
+                const bot = state.bots[id]
                 const activePulse =
-                  !reducedMotion && bot.lastPulseAt > 0 && state.lastTickAt - bot.lastPulseAt < 240
+                  !reducedMotion && bot && bot.lastPulseAt > 0 && state.lastTickAt - bot.lastPulseAt < 240
                 return (
                   <div
-                    key={game}
-                    className={`machine-unit ${bot.enabled ? 'online' : 'paused'} ${
+                    key={id}
+                    className={`machine-unit ${bot?.enabled ? 'online' : 'paused'} ${
                       activePulse ? 'pulse' : ''
                     }`}
                   >
-                    <div className="stack-row" style={{ justifyContent: 'space-between' }}>
-                      <strong style={{ fontSize: 13 }}>{title}</strong>
-                      <button
-                        type="button"
-                        className={`btn ${bot.enabled ? 'btn-primary' : 'btn-secondary'}`}
-                        style={{ padding: '3px 9px', fontSize: 11 }}
-                        onClick={() => onToggleBot(game)}
-                      >
-                        {bot.enabled ? 'ON' : 'OFF'}
-                      </button>
+                    <div className="stack-row" style={{ justifyContent: 'space-between', gap: 4 }}>
+                      <strong className="px-rack-title">{title}</strong>
+                      <span className="mono" style={{ fontSize: 10, color: 'var(--accent-hover)' }}>
+                        +{formatCompact(stats.expectedSps, lang)}/s
+                      </span>
                     </div>
 
                     <div className="machine-screen">
-                      {game === 'coin' && (
-                        <PixelCoinSprite
-                          side={bot.lastFace === 'Zahl' ? 'Zahl' : 'Kopf'}
-                          flipping={activePulse && bot.enabled}
-                          size={54}
-                          era={era}
-                        />
-                      )}
-                      {game === 'dice' && (
-                        <PixelDiceSprite
-                          value={Number(bot.lastFace.replace(/\D/g, '')) || 6}
-                          sides={6}
-                          rolling={activePulse && bot.enabled}
-                          size={54}
-                          era={era}
-                        />
-                      )}
-                      {game === 'card' && (
-                        <PixelCardSprite
-                          label={bot.lastFace || 'A♥'}
-                          isRed={bot.lastFace.includes('♥') || bot.lastFace.includes('♦')}
-                          flipping={activePulse && bot.enabled}
-                          size={54}
-                        />
-                      )}
+                      <PixelTowerSprite
+                        id={id}
+                        era={era}
+                        size={40}
+                        animating={Boolean(activePulse && bot?.enabled)}
+                        face={bot?.lastFace}
+                      />
                       <div className="machine-screen-readout">
-                        <div className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
-                          {bot.lastFace || '—'}
+                        <div className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
+                          {bot?.lastFace || '—'}
                         </div>
                         <div
                           className={`history-chip ${
-                            bot.resetCooldownLeft > 0 ? 'miss' : bot.lastHit ? 'hit' : 'miss'
+                            bot && bot.resetCooldownLeft > 0 ? 'miss' : bot?.lastHit ? 'hit' : 'miss'
                           }`}
-                          style={{ padding: '1px 6px', fontSize: 11 }}
+                          style={{ padding: '1px 5px', fontSize: 10 }}
                         >
-                          {bot.resetCooldownLeft > 0
-                            ? `Reset ${bot.resetCooldownLeft.toFixed(1)}s`
-                            : bot.lastOutcome || (isEn ? 'Idle' : 'Bereit')}
+                          {!bot?.enabled
+                            ? 'PAUSED'
+                            : bot.resetCooldownLeft > 0
+                              ? `Reset ${bot.resetCooldownLeft.toFixed(1)}s`
+                              : bot.lastOutcome || (isEn ? 'Idle' : 'Bereit')}
                         </div>
-                        {bot.lastShards > 0 && (
-                          <div className="mono" style={{ fontSize: 11, color: 'var(--accent-hover)' }}>
-                            +{formatCompact(bot.lastShards, lang)}
-                          </div>
-                        )}
                       </div>
                     </div>
 
-                    <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 11 }}>
+                    <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 10 }}>
                       <span className="mono" style={{ color: 'var(--text-muted)' }}>
-                        Lv.{level} · {bot.strategy}
+                        Lv.{level}
                       </span>
                       <span className="mono" style={{ color: 'var(--text-muted)' }}>
-                        {isEn ? 'Streak' : 'Serie'}: {bot.currentHits}
+                        {isEn ? 'Streak' : 'Serie'}: {bot?.currentHits ?? 0}
                       </span>
                     </div>
                   </div>
@@ -1079,7 +1125,7 @@ export function IdleCockpit({
         )}
       </section>
 
-      {/* RIGHT COLUMN: Upgrade Shop, Bots Config, Build, Ascent & Hover Inspector */}
+      {/* RIGHT COLUMN: Workshop (Upgrade Shelf + Tower Ladder), Team & Ascent */}
       <div className="cockpit-col cockpit-shop-col">
         <IdlePanel
           state={state}
@@ -1089,6 +1135,7 @@ export function IdleCockpit({
           activeTab={panelTab}
           onTabChange={setPanelTab}
           onBuyUpgrade={onBuyUpgrade}
+          onBuyShelfUpgrade={onBuyShelfUpgrade}
           onToggleBot={onToggleBot}
           onSetBotStrategy={onSetBotStrategy}
           onSelectCharm={onSelectCharm}

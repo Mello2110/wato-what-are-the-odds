@@ -18,7 +18,8 @@ import {
 } from './game/idleAchievements'
 import {
   buyAscentPerk,
-  buyIdleUpgrade,
+  buyIdleUpgradeBulk,
+  buyShelfUpgrade,
   computeOfflineProgress,
   createInitialIdleState,
   getCurrentEra,
@@ -34,6 +35,7 @@ import {
   type BotStrategy,
   type IdleState,
   type IdleUpgradeId,
+  type TowerId,
   type TrophyId,
 } from './game/idleEngine'
 import {
@@ -64,10 +66,16 @@ function loadIdleStateFromStorage(playerName?: string | null): IdleState {
       ...parsed,
       manual: { ...base.manual, ...(parsed.manual ?? {}) },
       upgrades: { ...base.upgrades, ...(parsed.upgrades ?? {}) },
+      purchasedShelfUpgrades: Array.isArray(parsed.purchasedShelfUpgrades)
+        ? parsed.purchasedShelfUpgrades
+        : [],
       bots: {
         coin: { ...base.bots.coin, ...(parsed.bots?.coin ?? {}) },
         dice: { ...base.bots.dice, ...(parsed.bots?.dice ?? {}) },
         card: { ...base.bots.card, ...(parsed.bots?.card ?? {}) },
+        roulette: { ...base.bots.roulette, ...(parsed.bots?.roulette ?? {}) },
+        lotto: { ...base.bots.lotto, ...(parsed.bots?.lotto ?? {}) },
+        oracle: { ...base.bots.oracle, ...(parsed.bots?.oracle ?? {}) },
       },
       taxCrisis: {
         ...base.taxCrisis,
@@ -354,9 +362,9 @@ export function App() {
     setIdleState((prev) => restartManualIdleRun(prev))
   }
 
-  const handleBuyIdleUpgrade = (id: IdleUpgradeId) => {
+  const handleBuyIdleUpgrade = (id: IdleUpgradeId, amount: 1 | 5 | 'max' = 1) => {
     setIdleState((prev) => {
-      const next = buyIdleUpgrade(prev, id)
+      const next = buyIdleUpgradeBulk(prev, id, amount)
       if (next !== prev) {
         if (
           (id === 'autoRestart' || id === 'coinBot' || id === 'rateTuner') &&
@@ -377,22 +385,26 @@ export function App() {
     })
   }
 
-  const handleToggleIdleBot = (game: GameId) => {
+  const handleBuyShelfUpgrade = (shelfId: string) => {
+    setIdleState((prev) => buyShelfUpgrade(prev, shelfId))
+  }
+
+  const handleToggleIdleBot = (tower: TowerId) => {
     setIdleState((prev) => ({
       ...prev,
       bots: {
         ...prev.bots,
-        [game]: { ...prev.bots[game], enabled: !prev.bots[game].enabled },
+        [tower]: { ...prev.bots[tower], enabled: !prev.bots[tower].enabled },
       },
     }))
   }
 
-  const handleSetIdleBotStrategy = (game: GameId, strategy: BotStrategy) => {
+  const handleSetIdleBotStrategy = (tower: TowerId, strategy: BotStrategy) => {
     setIdleState((prev) => ({
       ...prev,
       bots: {
         ...prev.bots,
-        [game]: { ...prev.bots[game], strategy },
+        [tower]: { ...prev.bots[tower], strategy },
       },
     }))
   }
@@ -456,10 +468,16 @@ export function App() {
         ...parsed,
         manual: { ...base.manual, ...(parsed.manual ?? {}) },
         upgrades: { ...base.upgrades, ...(parsed.upgrades ?? {}) },
+        purchasedShelfUpgrades: Array.isArray(parsed.purchasedShelfUpgrades)
+          ? parsed.purchasedShelfUpgrades
+          : [],
         bots: {
           coin: { ...base.bots.coin, ...(parsed.bots?.coin ?? {}) },
           dice: { ...base.bots.dice, ...(parsed.bots?.dice ?? {}) },
           card: { ...base.bots.card, ...(parsed.bots?.card ?? {}) },
+          roulette: { ...base.bots.roulette, ...(parsed.bots?.roulette ?? {}) },
+          lotto: { ...base.bots.lotto, ...(parsed.bots?.lotto ?? {}) },
+          oracle: { ...base.bots.oracle, ...(parsed.bots?.oracle ?? {}) },
         },
       }
       setIdleState(merged)
@@ -713,6 +731,7 @@ export function App() {
           onManualPlay={handleManualIdlePlay}
           onManualRestart={handleManualIdleRestart}
           onBuyUpgrade={handleBuyIdleUpgrade}
+          onBuyShelfUpgrade={handleBuyShelfUpgrade}
           onToggleBot={handleToggleIdleBot}
           onSetBotStrategy={handleSetIdleBotStrategy}
           onSelectCharm={setIdleCharm}

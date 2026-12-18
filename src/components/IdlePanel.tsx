@@ -1,35 +1,46 @@
 import { useState } from 'react'
 import {
   ASCENT_PERKS,
+  COMPANION_SYNERGIES,
   COMPANIONS,
   getActiveSynergies,
   type AscentPerkId,
   type CompanionId,
 } from '../game/companions'
-import { calculateRunRate, formatCompact, formatPercent } from '../game/engine'
+import { formatCompact, formatPercent } from '../game/engine'
 import type { Lang } from '../game/i18n'
 import {
   getAutoRestartDelaySec,
-  getBotIntervalSec,
+  getBulkUpgradeCost,
   getCharmBonus,
+  getCurrentEra,
+  getExpectedTotalSps,
   getKarmaMultiplier,
   getMaxCompanionSlots,
   getPrestigeCoresAvailable,
   getPrestigeMultiplier,
-  getRateMultiplier,
-  getUpgradeCost,
+  getTowerStats,
   IDLE_UPGRADES,
   isCompanionUnlocked,
   isUpgradeUnlocked,
+  SHELF_UPGRADES,
+  TOWER_DEFS,
+  TOWER_UPGRADE_IDS,
   type BotStrategy,
   type IdleState,
   type IdleUpgradeDef,
   type IdleUpgradeId,
+  type ShelfUpgradeDef,
+  type TowerId,
 } from '../game/idleEngine'
-import type { CharmId, GameId } from '../game/types'
-import { PixelCompanionSprite, PixelIcon } from './PixelArt'
+import type { CharmId } from '../game/types'
+import {
+  PixelCompanionSprite,
+  PixelIcon,
+  PixelTowerSprite,
+} from './PixelArt'
 
-export type IdlePanelTab = 'upgrades' | 'automation' | 'strategy' | 'prestige'
+export type IdlePanelTab = 'shop' | 'team' | 'prestige'
 
 interface IdlePanelProps {
   state: IdleState
@@ -38,9 +49,10 @@ interface IdlePanelProps {
   lang: Lang
   activeTab: IdlePanelTab
   onTabChange: (tab: IdlePanelTab) => void
-  onBuyUpgrade: (id: IdleUpgradeId) => void
-  onToggleBot: (game: GameId) => void
-  onSetBotStrategy: (game: GameId, strategy: BotStrategy) => void
+  onBuyUpgrade: (id: IdleUpgradeId, amount?: 1 | 5 | 'max') => void
+  onBuyShelfUpgrade: (shelfId: string) => void
+  onToggleBot: (tower: TowerId) => void
+  onSetBotStrategy: (tower: TowerId, strategy: BotStrategy) => void
   onSelectCharm: (charm: CharmId) => void
   onToggleCompanion: (id: CompanionId) => void
   onBuyAscentPerk: (id: AscentPerkId) => void
@@ -55,13 +67,6 @@ interface InspectorInfo {
   meta?: string
 }
 
-const CATEGORY_LABELS: Record<IdleUpgradeDef['category'], { de: string; en: string }> = {
-  core: { de: 'Kern-Ökonomie', en: 'Core Economy' },
-  unlock: { de: 'Tisch-Freischaltung', en: 'Table Unlock' },
-  automation: { de: 'Automation', en: 'Automation' },
-  strategy: { de: 'Strategie & Schutz', en: 'Strategy & Defense' },
-}
-
 const CHARM_NAMES: Record<CharmId, { de: string; en: string; bonusDe: string; bonusEn: string }> = {
   none: {
     de: 'Kein Charm',
@@ -72,14 +77,14 @@ const CHARM_NAMES: Record<CharmId, { de: string; en: string; bonusDe: string; bo
   'lucky-cat': {
     de: 'Glückskatze',
     en: 'Lucky Cat',
-    bonusDe: '+25 % Bot-Tempo, +15 % Odds-Shards',
-    bonusEn: '+25% Bot speed, +15% Odds Shards',
+    bonusDe: '+25 % Automaten-Tempo, +15 % Odds-Shards',
+    bonusEn: '+25% Machine speed, +15% Odds Shards',
   },
   horseshoe: {
     de: 'Hufeisen',
     en: 'Horseshoe',
-    bonusDe: '+25 % Risiko-Rate-Multiplikator',
-    bonusEn: '+25% Risk Rate multiplier',
+    bonusDe: '+25 % Risiko-Bonus-Multiplikator',
+    bonusEn: '+25% Risk Bonus multiplier',
   },
   clover: {
     de: 'Vierblatt-Klee',
@@ -96,46 +101,55 @@ const CHARM_NAMES: Record<CharmId, { de: string; en: string; bonusDe: string; bo
   'rabbit-foot': {
     de: 'Hasenpfote',
     en: 'Rabbit Foot',
-    bonusDe: '+25 % Ascent-Kerne, +10 % Tempo & Rate',
-    bonusEn: '+25% Ascent cores, +10% Speed & Rate',
+    bonusDe: '+25 % Ascent-Kerne, +10 % Tempo & Risiko-Bonus',
+    bonusEn: '+25% Ascent cores, +10% Speed & Risk Bonus',
   },
 }
 
-const BOT_LABELS: Record<GameId, { de: string; en: string; upgId: IdleUpgradeId }> = {
-  coin: { de: 'Münz-Automat', en: 'Coin Bot', upgId: 'coinBot' },
-  dice: { de: 'Würfel-Automat', en: 'Dice Bot', upgId: 'diceBot' },
-  card: { de: 'Karten-Automat', en: 'Card Bot', upgId: 'cardBot' },
-}
-
-const STRATEGY_INFO: Record<
+const STRATEGY_SHORT: Record<
   BotStrategy,
-  { de: string; en: string; descDe: string; descEn: string }
+  { shortDe: string; shortEn: string; fullDe: string; fullEn: string; descDe: string; descEn: string }
 > = {
   safe: {
-    de: 'Sicher',
-    en: 'Safe',
-    descDe: '50 % Trefferchance (1 bit/Zug). Stabiler Shard-Fluss, niedrige Rate.',
-    descEn: '50% hit chance (1 bit/move). Steady shards, low Risk Rate.',
+    shortDe: 'Sicher',
+    shortEn: 'Safe',
+    fullDe: 'Taktik: Sicher',
+    fullEn: 'Tactic: Safe',
+    descDe: 'Hohe Trefferchance, stabiler Shard-Fluss, geringe Pause.',
+    descEn: 'High hit chance, steady Shard flow, minimal downtime.',
   },
   balanced: {
-    de: 'Balance',
-    en: 'Balanced',
-    descDe: '16,7 %–25 % Trefferchance (2–2,58 bit/Zug). Guter Mix aus Rate & Streak.',
-    descEn: '16.7%–25% hit chance (2–2.58 bit/move). Balanced Rate & streaks.',
+    shortDe: 'Mix',
+    shortEn: 'Mix',
+    fullDe: 'Taktik: Balance',
+    fullEn: 'Tactic: Balanced',
+    descDe: 'Ausgewogenes Risiko für guten Mix aus Tempo & Multiplikator.',
+    descEn: 'Balanced risk for a strong mix of pace & multiplier.',
   },
   greedy: {
-    de: 'Risiko',
-    en: 'Greedy',
-    descDe: '5 %–12,5 % Trefferchance (3–4,32 bit/Zug). Maximale Rate & Jackpots.',
-    descEn: '5%–12.5% hit chance (3–4.32 bit/move). Max Rate & jackpots.',
+    shortDe: 'Risiko',
+    shortEn: 'Risk',
+    fullDe: 'Taktik: Risiko',
+    fullEn: 'Tactic: High Risk',
+    descDe: 'Seltene Treffer mit maximalem Risiko-Multiplikator & Jackpots.',
+    descEn: 'Rare hits with maximum Risk Multiplier & huge jackpots.',
   },
   'rate-tuner': {
-    de: 'Rate-Tuner',
-    en: 'Rate-Tuner',
+    shortDe: 'Tuner',
+    shortEn: 'Tuner',
+    fullDe: 'Taktik: Rate-Tuner',
+    fullEn: 'Tactic: Rate Tuner',
     descDe: 'Wechselt automatisch auf Risiko, sobald Rate-Surge aktiv ist.',
-    descEn: 'Automatically switches to Greedy whenever Rate Surge is active.',
+    descEn: 'Automatically switches to High Risk while Rate Surge is active.',
   },
 }
+
+const ONE_TIME_UNLOCK_IDS: IdleUpgradeId[] = [
+  'unlockMultiFlip',
+  'autoRestart',
+  'unlockDice',
+  'unlockCard',
+]
 
 export function IdlePanel({
   state,
@@ -145,6 +159,7 @@ export function IdlePanel({
   activeTab: tab,
   onTabChange: setTab,
   onBuyUpgrade,
+  onBuyShelfUpgrade,
   onToggleBot,
   onSetBotStrategy,
   onSelectCharm,
@@ -154,15 +169,14 @@ export function IdlePanel({
   onOpenHelp,
 }: IdlePanelProps) {
   const isEn = lang === 'en'
+  const era = getCurrentEra(state)
   const [hoveredInfo, setHoveredInfo] = useState<InspectorInfo | null>(null)
   const [justBoughtId, setJustBoughtId] = useState<string | null>(null)
+  const [buyAmount, setBuyAmount] = useState<1 | 5 | 'max'>(1)
 
-  const hasAnyBot =
-    state.upgrades.coinBot > 0 || state.upgrades.diceBot > 0 || state.upgrades.cardBot > 0
-  const hasStrategyTab =
-    hasAnyBot ||
+  const hasTeamTab =
+    state.upgrades.coinBot > 0 ||
     unlockedCharms.length > 1 ||
-    state.upgrades.rateTuner > 0 ||
     state.ascentsCount >= 1
   const prestigeAvailable = getPrestigeCoresAvailable(state, equippedCharm)
   const hasPrestigeTab =
@@ -170,28 +184,50 @@ export function IdlePanel({
     state.paradoxCores > 0 ||
     state.upgrades.cardBot > 0 ||
     state.totalShardsThisPrestige >= 2500
+
   const maxCompanionSlots = getMaxCompanionSlots(state)
   const activeSynergies = getActiveSynergies(state.equippedCompanions)
-
-  const rateInfo = calculateRunRate(state.manual.probability, state.manual.hits)
-  const rateMult = getRateMultiplier(
-    rateInfo.bitsPerMove,
-    equippedCharm,
-    state.upgrades.rateTuner,
-    state.rateSurgeActiveLeft > 0,
-  )
   const karmaMult = getKarmaMultiplier(state)
   const prestigeMult = getPrestigeMultiplier(state.paradoxCores)
+  const expectedTotalSps = getExpectedTotalSps(state, equippedCharm)
+  const hasAnyTowerOwned = TOWER_DEFS.some((t) => state.upgrades[t.upgradeId] > 0)
 
-  const unlockedUpgrades = IDLE_UPGRADES.filter((u) => isUpgradeUnlocked(state, u))
-  const nextLockedUpgrade = IDLE_UPGRADES.find((u) => !isUpgradeUnlocked(state, u))
+  // 1. One-time Upgrade Shelf items (unpurchased 1-level unlocks + unpurchased milestone/synergy shelf upgrades)
+  const oneTimeUnlocks = IDLE_UPGRADES.filter(
+    (u) =>
+      ONE_TIME_UNLOCK_IDS.includes(u.id) &&
+      state.upgrades[u.id] === 0 &&
+      isUpgradeUnlocked(state, u),
+  )
+  const ownedShelf = state.purchasedShelfUpgrades ?? []
+  const availableShelf: ShelfUpgradeDef[] = SHELF_UPGRADES.filter(
+    (s) => !ownedShelf.includes(s.id) && s.isUnlocked(state),
+  )
+  const totalShelfCount = oneTimeUnlocks.length + availableShelf.length
 
-  const handleBuy = (id: IdleUpgradeId) => {
-    onBuyUpgrade(id)
+  // 2. Tower Ladder (unlocked towers + next locked tower silhouette)
+  const unlockedTowers = TOWER_DEFS.filter((t) => {
+    const def = IDLE_UPGRADES.find((u) => u.id === t.upgradeId)!
+    return isUpgradeUnlocked(state, def)
+  })
+  const nextLockedTower = TOWER_DEFS.find((t) => {
+    const def = IDLE_UPGRADES.find((u) => u.id === t.upgradeId)!
+    return !isUpgradeUnlocked(state, def)
+  })
+
+  // 3. Core stackable research upgrades (excluding towers & 1-time unlocks)
+  const coreUpgrades = IDLE_UPGRADES.filter(
+    (u) =>
+      !TOWER_UPGRADE_IDS.includes(u.id) &&
+      !ONE_TIME_UNLOCK_IDS.includes(u.id) &&
+      isUpgradeUnlocked(state, u),
+  )
+
+  const triggerBuyFlash = (id: string) => {
     setJustBoughtId(id)
     window.setTimeout(() => {
       setJustBoughtId((curr) => (curr === id ? null : curr))
-    }, 450)
+    }, 400)
   }
 
   const formatReqLabel = (def: IdleUpgradeDef) => {
@@ -206,199 +242,218 @@ export function IdlePanel({
 
   const defaultInspector: InspectorInfo = {
     category: isEn ? 'Inspector' : 'Erklärung',
-    title: isEn ? 'Hover any element' : 'Über ein Element fahren',
+    title: isEn ? 'Hover any tile or machine' : 'Über Kachel oder Automat fahren',
     body: isEn
-      ? 'Hover over any upgrade, bot, strategy, or stat to inspect its category, exact effect, and next milestone.'
-      : 'Fahre über ein Upgrade, einen Bot, eine Strategie oder einen Wert, um Kategorie, genaue Wirkung und nächste Stufe zu sehen.',
+      ? 'Buy one-time upgrades in the top shelf, then level up your Machine Ladder and tune each machine’s risk tactic.'
+      : 'Kaufe einmalige Verbesserungen im Regal oben, level deine Automaten-Leiter hoch und stelle direkt die Risiko-Taktik ein.',
   }
 
   const activeInspector = hoveredInfo ?? defaultInspector
 
+  const renderShelfTileIcon = (icon: ShelfUpgradeDef['icon']) => {
+    if (
+      icon === 'coin' ||
+      icon === 'dice' ||
+      icon === 'card' ||
+      icon === 'roulette' ||
+      icon === 'lotto' ||
+      icon === 'oracle'
+    ) {
+      return <PixelTowerSprite id={icon} era={era} size={26} />
+    }
+    if (icon === 'synergy') {
+      return <PixelIcon name="synergy" size={22} color="var(--mint)" />
+    }
+    return <PixelIcon name="bolt" size={22} color="var(--accent-hover)" />
+  }
+
+  const renderUnlockTileIcon = (id: IdleUpgradeId) => {
+    if (id === 'unlockMultiFlip') return <PixelTowerSprite id="coin" era={era} size={26} />
+    if (id === 'unlockDice') return <PixelTowerSprite id="dice" era={era} size={26} />
+    if (id === 'unlockCard') return <PixelTowerSprite id="card" era={era} size={26} />
+    return <PixelIcon name="bolt" size={22} color="var(--accent-hover)" />
+  }
+
+  const renderCoreResearchSection = () => {
+    if (coreUpgrades.length === 0) return null
+    return (
+      <div className="px-shop-section">
+        <div className="px-shop-section-head">
+          <span className="px-section-title">
+            {isEn ? 'Core Research' : 'Kern-Forschung'}
+          </span>
+          <span className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+            {coreUpgrades.filter((u) => state.upgrades[u.id] >= u.maxLevel).length}/{coreUpgrades.length} MAX
+          </span>
+        </div>
+        <div className="idle-upgrade-list">
+          {coreUpgrades.map((def) => {
+            const level = state.upgrades[def.id]
+            const maxed = level >= def.maxLevel
+            const { count, totalCost } = getBulkUpgradeCost(def, level, buyAmount, state.shards)
+            const canAfford = !maxed && state.shards >= totalCost
+            const extraMeta =
+              def.id === 'restartSpeed'
+                ? ` · ${isEn ? 'Reset' : 'Pause'}: ${getAutoRestartDelaySec(level).toFixed(2)}s`
+                : ''
+            return (
+              <div
+                key={def.id}
+                className={`idle-upgrade-item compact ${maxed ? 'is-maxed' : ''} ${justBoughtId === def.id ? 'idle-unlock-pop' : ''}`}
+                onMouseEnter={() =>
+                  setHoveredInfo({
+                    category: isEn ? 'Core Research' : 'Kern-Forschung',
+                    title: isEn ? def.nameEn : def.nameDe,
+                    body: isEn ? def.detailEn : def.detailDe,
+                    meta: maxed
+                      ? `MAX${extraMeta}`
+                      : `Lv.${level}/${def.maxLevel} · +${count} = ${formatCompact(totalCost, lang)} Shards${extraMeta}`,
+                  })
+                }
+                onMouseLeave={() => setHoveredInfo(null)}
+              >
+                <div className="idle-upgrade-info">
+                  <div className="idle-upgrade-title">
+                    <span>{isEn ? def.nameEn : def.nameDe}</span>
+                    <span className="mono idle-lvl-badge">
+                      {level}/{def.maxLevel}
+                    </span>
+                  </div>
+                  <p className="idle-upgrade-desc">{isEn ? def.descEn : def.descDe}</p>
+                </div>
+                <button
+                  type="button"
+                  className={`btn ${canAfford ? 'btn-primary' : 'btn-secondary'} idle-buy-btn`}
+                  disabled={!canAfford}
+                  onClick={() => {
+                    onBuyUpgrade(def.id, buyAmount)
+                    triggerBuyFlash(def.id)
+                  }}
+                >
+                  {maxed ? 'MAX' : formatCompact(totalCost, lang)}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <aside className="px-card idle-panel" aria-label={isEn ? 'Idle Shop' : 'Idle-Shop'}>
+    <aside className="px-card idle-panel" aria-label={isEn ? 'Workshop' : 'Werkstatt'}>
+      {/* Slim Workshop Header with Budget & Help */}
       <div className="stack-row" style={{ justifyContent: 'space-between' }}>
-        <div className="px-section-title">{isEn ? 'Upgrade Shop' : 'Upgrade-Shop'}</div>
+        <div className="stack-row" style={{ gap: 8 }}>
+          <span className="px-section-title">{isEn ? 'Workshop' : 'Werkstatt'}</span>
+          <span className="px-budget-pill mono">
+            {formatCompact(state.shards, lang)}
+            <span style={{ opacity: 0.72, marginLeft: 4 }}>
+              (+{formatCompact(expectedTotalSps > 0 ? expectedTotalSps : state.shardsPerSecond, lang)}/s)
+            </span>
+          </span>
+        </div>
         {onOpenHelp && (
           <button
             type="button"
             className="btn btn-ghost"
-            style={{ padding: '4px 10px', fontSize: 12 }}
+            style={{ padding: '3px 8px', fontSize: 11 }}
             onClick={onOpenHelp}
           >
-            {isEn ? '? Guide' : '? Anleitung'}
+            ?
           </button>
         )}
       </div>
 
-      {/* Resource Header */}
-      <div className="idle-stats-grid">
-        <div
-          className="idle-stat-box"
-          onMouseEnter={() =>
-            setHoveredInfo({
-              category: isEn ? 'Currency' : 'Währung',
-              title: 'Odds-Shards',
-              body: isEn
-                ? 'Earned from every hit proportional to risk (bit/move). 100% bets yield 0 Shards.'
-                : 'Wird bei jedem Treffer proportional zum Risiko (bit/Zug) erzeugt. 100 %-Wetten geben 0 Shards.',
-              meta: `${isEn ? 'Cycle total' : 'Zyklus gesamt'}: ${formatCompact(state.totalShardsThisPrestige, lang)}`,
-            })
-          }
-          onMouseLeave={() => setHoveredInfo(null)}
-        >
-          <div className="field-label" style={{ marginBottom: 2 }}>
-            Odds-Shards
-          </div>
-          <div className="idle-stat-value mono">{formatCompact(state.shards, lang)}</div>
-          <div className="idle-stat-sub mono">+{formatCompact(state.shardsPerSecond, lang)}/s</div>
-        </div>
-
-        <div
-          className="idle-stat-box"
-          onMouseEnter={() =>
-            setHoveredInfo({
-              category: isEn ? 'Parallel Metric' : 'Parallel-Wert',
-              title: isEn ? 'Risk Rate Multiplier' : 'Risiko-Rate-Multiplikator',
-              body: isEn
-                ? 'Higher bit/move boosts your Shard multiplier. 100% bets drop it toward 1.00×.'
-                : 'Höhere bit/Zug erhöhen deinen Shard-Multiplikator. 100 %-Wetten senken ihn Richtung 1,00×.',
-              meta: `${rateInfo.bitsPerMove.toFixed(2)} bit/${isEn ? 'move' : 'Zug'} · Karma ${karmaMult.toFixed(2)}×`,
-            })
-          }
-          onMouseLeave={() => setHoveredInfo(null)}
-        >
-          <div className="field-label" style={{ marginBottom: 2 }}>
-            {isEn ? 'Rate Mult' : 'Rate-Mult'}
-          </div>
-          <div className="idle-stat-value mono">
-            {rateMult.toFixed(2).replace('.', isEn ? '.' : ',')}×
-          </div>
-          <div className="idle-stat-sub mono">
-            {state.rateSurgeActiveLeft > 0
-              ? `SURGE ${state.rateSurgeActiveLeft.toFixed(0)}s`
-              : `${rateInfo.bitsPerMove.toFixed(2)} bit/Zug`}
-          </div>
-        </div>
-
-        {(state.paradoxCores > 0 || state.upgrades.missShield > 0) && (
-          <div
-            className="idle-stat-box"
-            onMouseEnter={() =>
-              setHoveredInfo({
-                category: state.upgrades.missShield > 0 ? (isEn ? 'Defense' : 'Schutz') : 'Ascent',
-                title:
-                  state.upgrades.missShield > 0
-                    ? isEn
-                      ? 'Miss Shield'
-                      : 'Fehltritt-Schild'
-                    : 'Paradox Cores',
-                body:
-                  state.upgrades.missShield > 0
-                    ? isEn
-                      ? 'Protects your manual table streak from 1 miss, then recharges.'
-                      : 'Schützt deine manuelle Tisch-Serie vor 1 Miss und lädt dann neu.'
-                    : isEn
-                      ? 'Permanent +35% Shard multiplier per core across Ascents.'
-                      : 'Permanenter +35 %-Shard-Multiplikator pro Kern über Ascents hinweg.',
-              })
-            }
-            onMouseLeave={() => setHoveredInfo(null)}
-          >
-            <div className="field-label" style={{ marginBottom: 2 }}>
-              {state.upgrades.missShield > 0 ? (isEn ? 'Shield' : 'Schild') : 'Paradox'}
-            </div>
-            <div className="idle-stat-value mono">
-              {state.upgrades.missShield > 0
-                ? state.shieldReady
-                  ? isEn
-                    ? 'READY'
-                    : 'BEREIT'
-                  : `${Math.ceil(state.shieldCooldownLeft)}s`
-                : `${state.paradoxCores}`}
-            </div>
-            <div className="idle-stat-sub mono">
-              {state.paradoxCores > 0 ? `${prestigeMult.toFixed(2)}× Ascent` : 'Tisch-Schutz'}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Rate Surge Bar */}
-      {state.upgrades.rateTuner > 0 && (
-        <div
-          className="idle-surge-wrap"
-          onMouseEnter={() =>
-            setHoveredInfo({
-              category: isEn ? 'Rate Automation' : 'Rate-Automatismus',
-              title: 'Rate-Surge',
-              body: isEn
-                ? 'Charges whenever Risk Rate is ≥ 1.8 bit/move. At 100%, boosts all tables and machines!'
-                : 'Lädt sich ab ≥ 1,8 bit/Zug auf. Bei 100 % gibt es einen fetten Multiplikator für Tisch & Maschinen!',
-            })
-          }
-          onMouseLeave={() => setHoveredInfo(null)}
-        >
-          <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 11 }}>
-            <span className="mono" style={{ color: 'var(--text-muted)' }}>
-              {state.rateSurgeActiveLeft > 0
-                ? isEn
-                  ? 'RATE SURGE ACTIVE'
-                  : 'RATE-SURGE AKTIV'
-                : isEn
-                  ? 'Rate Surge (≥1.8 bit/move)'
-                  : 'Rate-Surge (≥1,8 bit/Zug)'}
-            </span>
-            <span className="mono">
-              {state.rateSurgeActiveLeft > 0
-                ? `${state.rateSurgeActiveLeft.toFixed(1)}s`
-                : `${Math.round(state.rateSurgeCharge * 100)}%`}
-            </span>
-          </div>
-          <div className="idle-progress-track">
+      {/* Active Defense & Surge Strip (only when unlocked) */}
+      {(state.upgrades.rateTuner > 0 || state.upgrades.missShield > 0) && (
+        <div className="px-status-strip">
+          {state.upgrades.missShield > 0 && (
             <div
-              className="idle-progress-fill"
-              style={{
-                width: `${
-                  state.rateSurgeActiveLeft > 0 ? 100 : Math.round(state.rateSurgeCharge * 100)
-                }%`,
-              }}
-            />
-          </div>
+              className={`px-mini-badge ${state.shieldReady ? 'ready' : ''}`}
+              onMouseEnter={() =>
+                setHoveredInfo({
+                  category: isEn ? 'Table Defense' : 'Tisch-Schutz',
+                  title: isEn ? 'Miss Shield' : 'Fehltritt-Schild',
+                  body: isEn
+                    ? 'Absorbs 1 miss on your manual table, then recharges.'
+                    : 'Fängt 1 Miss am Haupttisch ab und lädt danach neu.',
+                })
+              }
+              onMouseLeave={() => setHoveredInfo(null)}
+            >
+              <PixelIcon name="shield" size={11} color={state.shieldReady ? 'var(--mint)' : 'var(--text-muted)'} />
+              <span className="mono">
+                {state.shieldReady
+                  ? isEn
+                    ? 'SHIELD OK'
+                    : 'SCHILD OK'
+                  : `${Math.ceil(state.shieldCooldownLeft)}s`}
+              </span>
+            </div>
+          )}
+
+          {state.upgrades.rateTuner > 0 && (
+            <div
+              className="px-surge-inline"
+              onMouseEnter={() =>
+                setHoveredInfo({
+                  category: 'Rate-Surge',
+                  title: state.rateSurgeActiveLeft > 0 ? 'SURGE AKTIV!' : 'Rate-Surge',
+                  body: isEn
+                    ? 'Charges on risky hits. At 100%, boosts ALL machines and your table!'
+                    : 'Lädt sich durch mutige Treffer auf. Bei 100 % erhalten ALLE Automaten & Tisch einen fetten Boost!',
+                })
+              }
+              onMouseLeave={() => setHoveredInfo(null)}
+            >
+              <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 10 }}>
+                <span className="mono" style={{ color: state.rateSurgeActiveLeft > 0 ? 'var(--accent-hover)' : 'var(--text-muted)' }}>
+                  {state.rateSurgeActiveLeft > 0 ? 'SURGE!' : 'Rate-Surge'}
+                </span>
+                <span className="mono">
+                  {state.rateSurgeActiveLeft > 0
+                    ? `${state.rateSurgeActiveLeft.toFixed(1)}s`
+                    : `${Math.round(state.rateSurgeCharge * 100)}%`}
+                </span>
+              </div>
+              <div className="idle-progress-track" style={{ height: 7 }}>
+                <div
+                  className="idle-progress-fill"
+                  style={{
+                    width: `${
+                      state.rateSurgeActiveLeft > 0 ? 100 : Math.round(state.rateSurgeCharge * 100)
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Scalable Tabs */}
-      {(hasAnyBot || hasStrategyTab || hasPrestigeTab) && (
+      {/* Clean 3-Tab Navigation */}
+      {(hasTeamTab || hasPrestigeTab) && (
         <div className="segmented idle-tabs" role="tablist">
           <button
             type="button"
             role="tab"
-            aria-selected={tab === 'upgrades'}
-            className={`segmented-btn ${tab === 'upgrades' ? 'active' : ''}`}
-            onClick={() => setTab('upgrades')}
+            aria-selected={tab === 'shop'}
+            className={`segmented-btn ${tab === 'shop' ? 'active' : ''}`}
+            onClick={() => setTab('shop')}
           >
-            Upgrades
+            {isEn ? 'Workshop' : 'Werkstatt'}
+            {totalShelfCount > 0 && <span className="px-tab-dot">{totalShelfCount}</span>}
           </button>
-          {hasAnyBot && (
+          {hasTeamTab && (
             <button
               type="button"
               role="tab"
-              aria-selected={tab === 'automation'}
-              className={`segmented-btn ${tab === 'automation' ? 'active' : ''}`}
-              onClick={() => setTab('automation')}
+              aria-selected={tab === 'team'}
+              className={`segmented-btn ${tab === 'team' ? 'active' : ''}`}
+              onClick={() => setTab('team')}
             >
-              Bots
-            </button>
-          )}
-          {hasStrategyTab && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'strategy'}
-              className={`segmented-btn ${tab === 'strategy' ? 'active' : ''}`}
-              onClick={() => setTab('strategy')}
-            >
-              Build
+              Team
             </button>
           )}
           {hasPrestigeTab && (
@@ -410,183 +465,309 @@ export function IdlePanel({
               onClick={() => setTab('prestige')}
             >
               Ascent
+              {prestigeAvailable > 0 && <span className="px-tab-dot">+{prestigeAvailable}</span>}
             </button>
           )}
         </div>
       )}
 
-      {/* Tab Content */}
+      {/* Tab Body */}
       <div className="idle-tab-body">
-        {tab === 'upgrades' && (
-          <div className="idle-upgrade-list">
-            {unlockedUpgrades.map((def) => {
-              const level = state.upgrades[def.id]
-              const cost = getUpgradeCost(def, level)
-              const maxed = level >= def.maxLevel
-              const canAfford = !maxed && state.shards >= cost
-              const catLabel = isEn
-                ? CATEGORY_LABELS[def.category].en
-                : CATEGORY_LABELS[def.category].de
-              const extraMeta =
-                def.id === 'restartSpeed'
-                  ? ` · ${isEn ? 'Delay' : 'Verzögerung'}: ${getAutoRestartDelaySec(level).toFixed(2)}s`
-                  : ''
-              return (
-                <div
-                  key={def.id}
-                  className={`idle-upgrade-item ${justBoughtId === def.id ? 'idle-unlock-pop' : ''}`}
-                  onMouseEnter={() =>
-                    setHoveredInfo({
-                      category: `${catLabel} · ${isEn ? 'Stage' : 'Stufe'} ${def.stage}`,
-                      title: isEn ? def.nameEn : def.nameDe,
-                      body: isEn ? def.detailEn : def.detailDe,
-                      meta: maxed
-                        ? `MAX${extraMeta}`
-                        : `${isEn ? 'Lv.' : 'Stufe'} ${level}/${def.maxLevel} · ${formatCompact(cost, lang)} Shards${extraMeta}`,
-                    })
-                  }
-                  onMouseLeave={() => setHoveredInfo(null)}
-                >
-                  <div className="idle-upgrade-info">
-                    <div className="idle-upgrade-title">
-                      <span>{isEn ? def.nameEn : def.nameDe}</span>
-                      <span className="mono idle-lvl-badge">
-                        {level}/{def.maxLevel}
-                      </span>
-                    </div>
-                    <p className="idle-upgrade-desc">{isEn ? def.descEn : def.descDe}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className={`btn ${canAfford ? 'btn-primary' : 'btn-secondary'} idle-buy-btn`}
-                    disabled={!canAfford}
-                    onClick={() => handleBuy(def.id)}
-                  >
-                    {maxed ? 'MAX' : `${formatCompact(cost, lang)}`}
-                  </button>
+        {tab === 'shop' && (
+          <div className="px-shop-stack">
+            {/* 1. UPGRADE SHELF (One-time Unlocks, Tower Milestones & Synergies — vanish when bought!) */}
+            {totalShelfCount > 0 && (
+              <div className="px-shop-section">
+                <div className="px-shop-section-head">
+                  <span className="px-section-title">
+                    {isEn ? 'Upgrades & Synergies' : 'Upgrades & Synergien'}
+                  </span>
+                  <span className="mono" style={{ fontSize: 10, color: 'var(--accent-hover)' }}>
+                    {totalShelfCount} {isEn ? 'new' : 'offen'}
+                  </span>
                 </div>
-              )
-            })}
-
-            {nextLockedUpgrade && (
-              <div
-                className="idle-upgrade-item idle-upgrade-locked"
-                onMouseEnter={() =>
-                  setHoveredInfo({
-                    category: `${isEn ? 'Next Goal' : 'Nächstes Ziel'} · ${isEn ? 'Stage' : 'Stufe'} ${nextLockedUpgrade.stage}`,
-                    title: isEn ? nextLockedUpgrade.nameEn : nextLockedUpgrade.nameDe,
-                    body: isEn ? nextLockedUpgrade.detailEn : nextLockedUpgrade.detailDe,
-                    meta: `${isEn ? 'Requires' : 'Benötigt'}: ${formatReqLabel(nextLockedUpgrade)}`,
-                  })
-                }
-                onMouseLeave={() => setHoveredInfo(null)}
-              >
-                <div className="idle-upgrade-info">
-                  <div className="idle-upgrade-title">
-                    <PixelIcon name="lock" size={12} color="var(--text-dim)" />
-                    <span>{isEn ? nextLockedUpgrade.nameEn : nextLockedUpgrade.nameDe}</span>
-                  </div>
-                  <p className="idle-upgrade-desc mono" style={{ fontSize: 11 }}>
-                    {isEn ? 'Requires' : 'Benötigt'}: {formatReqLabel(nextLockedUpgrade)}
-                  </p>
+                <div className="px-upgrade-shelf">
+                  {oneTimeUnlocks.map((def) => {
+                    const canAfford = state.shards >= def.baseCost
+                    return (
+                      <button
+                        key={def.id}
+                        type="button"
+                        className={`px-shelf-tile ${canAfford ? 'affordable' : ''} ${justBoughtId === def.id ? 'idle-unlock-pop' : ''}`}
+                        disabled={!canAfford}
+                        onClick={() => {
+                          onBuyUpgrade(def.id, 1)
+                          triggerBuyFlash(def.id)
+                        }}
+                        onMouseEnter={() =>
+                          setHoveredInfo({
+                            category: isEn ? 'Unlock (One-Time)' : 'Freischaltung (Einmalig)',
+                            title: isEn ? def.nameEn : def.nameDe,
+                            body: isEn ? def.detailEn : def.detailDe,
+                            meta: `${formatCompact(def.baseCost, lang)} Shards`,
+                          })
+                        }
+                        onMouseLeave={() => setHoveredInfo(null)}
+                      >
+                        {renderUnlockTileIcon(def.id)}
+                        <span className="px-shelf-price mono">{formatCompact(def.baseCost, lang)}</span>
+                      </button>
+                    )
+                  })}
+                  {availableShelf.map((s) => {
+                    const canAfford = state.shards >= s.cost
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className={`px-shelf-tile ${s.kind === 'synergy' ? 'synergy' : ''} ${canAfford ? 'affordable' : ''} ${justBoughtId === s.id ? 'idle-unlock-pop' : ''}`}
+                        disabled={!canAfford}
+                        onClick={() => {
+                          onBuyShelfUpgrade(s.id)
+                          triggerBuyFlash(s.id)
+                        }}
+                        onMouseEnter={() =>
+                          setHoveredInfo({
+                            category:
+                              s.kind === 'synergy'
+                                ? isEn
+                                  ? 'Tower Synergy'
+                                  : 'Automaten-Synergie'
+                                : isEn
+                                  ? 'Tower Milestone (×2)'
+                                  : 'Automaten-Meilenstein (×2)',
+                            title: isEn ? s.nameEn : s.nameDe,
+                            body: isEn ? s.descEn : s.descDe,
+                            meta: `${formatCompact(s.cost, lang)} Shards`,
+                          })
+                        }
+                        onMouseLeave={() => setHoveredInfo(null)}
+                      >
+                        {renderShelfTileIcon(s.icon)}
+                        <span className="px-shelf-price mono">{formatCompact(s.cost, lang)}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             )}
-          </div>
-        )}
 
-        {tab === 'automation' && (
-          <div className="idle-upgrade-list">
-            {(['coin', 'dice', 'card'] as GameId[]).map((game) => {
-              const meta = BOT_LABELS[game]
-              const level = state.upgrades[meta.upgId]
-              const bot = state.bots[game]
-              const interval = getBotIntervalSec(
-                game,
-                level,
-                equippedCharm,
-                state.equippedCompanions,
-              )
-              return (
-                <div key={game} className="idle-bot-card">
-                  <div className="stack-row" style={{ justifyContent: 'space-between' }}>
-                    <strong>{isEn ? meta.en : meta.de}</strong>
-                    {level > 0 ? (
-                      <button
-                        type="button"
-                        className={`btn ${bot.enabled ? 'btn-primary' : 'btn-secondary'}`}
-                        style={{ padding: '5px 12px', fontSize: 12 }}
-                        onClick={() => onToggleBot(game)}
-                      >
-                        {bot.enabled ? 'ON' : 'OFF'}
-                      </button>
-                    ) : (
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {isEn ? 'Locked' : 'Gesperrt'}
-                      </span>
-                    )}
-                  </div>
-                  {level > 0 && (
-                    <>
-                      <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 11 }}>
-                        <span className="mono" style={{ color: 'var(--text-muted)' }}>
-                          {interval.toFixed(2)}s · Lv.{level}
-                        </span>
-                        {bot.lastOutcome && (
-                          <span
-                            className={`history-chip ${bot.lastHit ? 'hit' : 'miss'}`}
-                            style={{ padding: '2px 7px', fontSize: 11 }}
-                          >
-                            {bot.lastFace} · {bot.lastOutcome}
-                          </span>
-                        )}
-                      </div>
-                      <div className="choice-grid" style={{ gap: 6 }}>
-                        {(
-                          [
-                            'safe',
-                            'balanced',
-                            'greedy',
-                            ...(state.upgrades.rateTuner > 0 ? (['rate-tuner'] as const) : []),
-                          ] as BotStrategy[]
-                        ).map((strat) => {
-                          const sInfo = STRATEGY_INFO[strat]
-                          return (
-                            <button
-                              key={strat}
-                              type="button"
-                              className={`choice-btn ${bot.strategy === strat ? 'selected' : ''}`}
-                              style={{ padding: '5px 9px', fontSize: 12 }}
-                              onClick={() => onSetBotStrategy(game, strat)}
-                              onMouseEnter={() =>
-                                setHoveredInfo({
-                                  category: isEn ? 'Bot Strategy' : 'Bot-Taktik',
-                                  title: isEn ? sInfo.en : sInfo.de,
-                                  body: isEn ? sInfo.descEn : sInfo.descDe,
-                                })
-                              }
-                              onMouseLeave={() => setHoveredInfo(null)}
-                            >
-                              {isEn ? sInfo.en : sInfo.de}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </>
-                  )}
+            {/* In early Stage 0/1 (before any machine is owned), show Core Research first */}
+            {!hasAnyTowerOwned && renderCoreResearchSection()}
+
+            {/* 2. TOWER LADDER (The Cookie-Clicker Hero List!) */}
+            <div className="px-shop-section">
+              <div className="px-shop-section-head">
+                <span className="px-section-title">
+                  {isEn ? 'Machine Ladder' : 'Automaten-Leiter'}
+                </span>
+                <div className="px-buy-mult-group" role="group" aria-label={isEn ? 'Buy amount' : 'Kaufmenge'}>
+                  {([1, 5, 'max'] as const).map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      className={`px-buy-mult-btn ${buyAmount === amt ? 'active' : ''}`}
+                      onClick={() => setBuyAmount(amt)}
+                    >
+                      {amt === 'max' ? 'MAX' : `×${amt}`}
+                    </button>
+                  ))}
                 </div>
-              )
-            })}
+              </div>
+
+              <div className="px-tower-ladder">
+                {unlockedTowers.map((tower) => {
+                  const def = IDLE_UPGRADES.find((u) => u.id === tower.upgradeId)!
+                  const stats = getTowerStats(state, tower.id, equippedCharm)
+                  const bot = state.bots[tower.id]
+                  const maxed = stats.level >= def.maxLevel
+                  const { count, totalCost } = getBulkUpgradeCost(def, stats.level, buyAmount, state.shards)
+                  const canAfford = !maxed && state.shards >= totalCost
+                  const sharePct =
+                    expectedTotalSps > 0 && stats.expectedSps > 0
+                      ? Math.round((stats.expectedSps / expectedTotalSps) * 100)
+                      : 0
+                  const strategies: BotStrategy[] = [
+                    'safe',
+                    'balanced',
+                    'greedy',
+                    ...(state.upgrades.rateTuner > 0 ? (['rate-tuner'] as const) : []),
+                  ]
+
+                  return (
+                    <div
+                      key={tower.id}
+                      className={`px-tower-card ${stats.level > 0 ? 'owned' : ''} ${
+                        stats.level > 0 && !stats.enabled ? 'paused' : ''
+                      } ${justBoughtId === def.id ? 'idle-unlock-pop' : ''}`}
+                      onMouseEnter={() =>
+                        setHoveredInfo({
+                          category: `${isEn ? 'Machine' : 'Automat'} · ${isEn ? tower.roleEn : tower.roleDe}`,
+                          title: `${isEn ? tower.nameEn : tower.nameDe} (Lv.${stats.level}/${def.maxLevel})`,
+                          body: isEn ? def.detailEn : def.detailDe,
+                          meta: maxed
+                            ? `MAX · Ø +${formatCompact(stats.expectedSps, lang)}/s · ${stats.synergyMult.toFixed(2)}× Bonus`
+                            : `+1 Lv ≈ +${formatCompact(stats.nextLevelDeltaSps, lang)}/s · ${stats.intervalSec.toFixed(2)}s/${isEn ? 'roll' : 'Wurf'}${
+                                stats.synergyMult > 1 ? ` · ×${stats.synergyMult.toFixed(2)} Bonus` : ''
+                              }`,
+                        })
+                      }
+                      onMouseLeave={() => setHoveredInfo(null)}
+                    >
+                      <div className="px-tower-top">
+                        <div className="px-tower-icon-box">
+                          <PixelTowerSprite
+                            id={tower.id}
+                            era={era}
+                            size={32}
+                            face={bot?.lastFace}
+                          />
+                        </div>
+
+                        <div className="px-tower-meta">
+                          <div className="px-tower-title-row">
+                            <span className="px-tower-name">
+                              {isEn ? tower.nameEn : tower.nameDe}
+                            </span>
+                            <span className="mono idle-lvl-badge">Lv.{stats.level}</span>
+                            {stats.level > 0 && (
+                              <button
+                                type="button"
+                                className={`px-power-led ${stats.enabled ? 'on' : 'off'}`}
+                                title={stats.enabled ? (isEn ? 'Pause machine' : 'Automat pausieren') : (isEn ? 'Start machine' : 'Automat starten')}
+                                onClick={() => onToggleBot(tower.id)}
+                              >
+                                {stats.enabled ? 'ON' : 'OFF'}
+                              </button>
+                            )}
+                          </div>
+
+                          {stats.level > 0 ? (
+                            <div className="px-tower-yield-row mono">
+                              <span className="px-tower-sps">
+                                Ø +{formatCompact(stats.expectedSps, lang)}/s
+                              </span>
+                              <span className="px-tower-share">{sharePct}%</span>
+                            </div>
+                          ) : (
+                            <div className="px-tower-yield-row mono" style={{ opacity: 0.78 }}>
+                              <span>
+                                +{formatCompact(stats.nextLevelDeltaSps, lang)}/s {isEn ? 'at Lv.1' : 'ab Lv.1'}
+                              </span>
+                            </div>
+                          )}
+
+                          {stats.level > 0 && (
+                            <div className="px-share-track">
+                              <div className="px-share-fill" style={{ width: `${sharePct}%` }} />
+                            </div>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          className={`btn ${canAfford ? 'btn-primary' : 'btn-secondary'} px-tower-buy-btn`}
+                          disabled={!canAfford}
+                          onClick={() => {
+                            onBuyUpgrade(def.id, buyAmount)
+                            triggerBuyFlash(def.id)
+                          }}
+                        >
+                          {maxed ? (
+                            'MAX'
+                          ) : (
+                            <>
+                              <span>{formatCompact(totalCost, lang)}</span>
+                              {count > 1 && <span className="px-buy-count">+{count}</span>}
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Inline Risk Tactic Bar (replaces the old Bots tab!) */}
+                      {stats.level > 0 && bot && (
+                        <div className="px-tower-strat-row">
+                          {strategies.map((strat) => {
+                            const sInfo = STRATEGY_SHORT[strat]
+                            const active = bot.strategy === strat
+                            return (
+                              <button
+                                key={strat}
+                                type="button"
+                                className={`px-strat-pill ${active ? 'active' : ''}`}
+                                onClick={() => onSetBotStrategy(tower.id, strat)}
+                                onMouseEnter={() =>
+                                  setHoveredInfo({
+                                    category: isEn ? tower.nameEn : tower.nameDe,
+                                    title: isEn ? sInfo.fullEn : sInfo.fullDe,
+                                    body: isEn ? sInfo.descEn : sInfo.descDe,
+                                    meta: `${isEn ? 'Hit chance' : 'Trefferchance'}: ${formatPercent(stats.stepProb)}`,
+                                  })
+                                }
+                                onMouseLeave={() => setHoveredInfo(null)}
+                              >
+                                {isEn ? sInfo.shortEn : sInfo.shortDe}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+
+                {/* Next Locked Tower Silhouette Preview */}
+                {nextLockedTower && (() => {
+                  const def = IDLE_UPGRADES.find((u) => u.id === nextLockedTower.upgradeId)!
+                  return (
+                    <div
+                      className="px-tower-card locked"
+                      onMouseEnter={() =>
+                        setHoveredInfo({
+                          category: isEn ? 'Next Machine' : 'Nächster Automat',
+                          title: isEn ? nextLockedTower.nameEn : nextLockedTower.nameDe,
+                          body: isEn ? def.detailEn : def.detailDe,
+                          meta: `${isEn ? 'Requires' : 'Benötigt'}: ${formatReqLabel(def)} · ${formatCompact(def.baseCost, lang)} Shards`,
+                        })
+                      }
+                      onMouseLeave={() => setHoveredInfo(null)}
+                    >
+                      <div className="px-tower-top">
+                        <div className="px-tower-icon-box silhouette">
+                          <PixelTowerSprite id={nextLockedTower.id} era={era} size={32} />
+                        </div>
+                        <div className="px-tower-meta">
+                          <div className="px-tower-title-row">
+                            <PixelIcon name="lock" size={11} color="var(--text-dim)" />
+                            <span className="px-tower-name" style={{ color: 'var(--text-muted)' }}>
+                              {isEn ? nextLockedTower.nameEn : nextLockedTower.nameDe}
+                            </span>
+                          </div>
+                          <div className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                            {formatReqLabel(def)}
+                          </div>
+                        </div>
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                          {formatCompact(def.baseCost, lang)}
+                        </span>
+                      </div>
+                    </div>
+                  )
+                })()}
+              </div>
+            </div>
+
+            {/* Once machines are running, Core Research sits neatly below the Tower Ladder */}
+            {hasAnyTowerOwned && renderCoreResearchSection()}
           </div>
         )}
 
-        {tab === 'strategy' && (
+        {tab === 'team' && (
           <div className="idle-upgrade-list">
             {/* Companions Section */}
             <div className="stack-row" style={{ justifyContent: 'space-between' }}>
               <div className="field-label" style={{ marginBottom: 0 }}>
-                {isEn ? 'Companions' : 'Begleiter'} ({state.equippedCompanions.length}/
-                {maxCompanionSlots})
+                {isEn ? 'Companions' : 'Begleiter'} ({state.equippedCompanions.length}/{maxCompanionSlots})
               </div>
               {state.auditPenaltyLeft > 0 && (
                 <span className="history-chip miss stack-row" style={{ fontSize: 10, gap: 4 }}>
@@ -612,21 +793,6 @@ export function IdlePanel({
               </div>
             ) : (
               <>
-                {activeSynergies.length > 0 && (
-                  <div className="idle-bot-card" style={{ borderColor: 'var(--accent-border)' }}>
-                    <div className="px-section-title stack-row" style={{ gap: 5 }}>
-                      <PixelIcon name="bolt" size={12} color="var(--accent-hover)" />
-                      <span>{isEn ? 'Active Synergies' : 'Aktive Synergien'}</span>
-                    </div>
-                    {activeSynergies.map((syn) => (
-                      <div key={syn.id} style={{ fontSize: 11, color: 'var(--mint)' }}>
-                        <strong>{isEn ? syn.nameEn : syn.nameDe}:</strong>{' '}
-                        {isEn ? syn.descEn : syn.descDe}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
                 <div className="companion-picker-grid">
                   {COMPANIONS.map((comp) => {
                     const unlocked = isCompanionUnlocked(state, comp.id)
@@ -673,11 +839,57 @@ export function IdlePanel({
                     )
                   })}
                 </div>
+
+                {/* Transparent Companion Synergies Overview */}
+                <div className="field-label" style={{ marginTop: 6 }}>
+                  {isEn ? 'Team Synergies' : 'Team-Synergien'} ({activeSynergies.length}/{COMPANION_SYNERGIES.length})
+                </div>
+                <div className="idle-upgrade-list" style={{ gap: 5 }}>
+                  {COMPANION_SYNERGIES.map((syn) => {
+                    const isActive = activeSynergies.some((a) => a.id === syn.id)
+                    const c1 = COMPANIONS.find((c) => c.id === syn.pair[0])
+                    const c2 = COMPANIONS.find((c) => c.id === syn.pair[1])
+                    return (
+                      <div
+                        key={syn.id}
+                        className={`px-syn-row ${isActive ? 'active' : ''}`}
+                        onMouseEnter={() =>
+                          setHoveredInfo({
+                            category: isActive
+                              ? isEn
+                                ? 'Active Synergy'
+                                : 'Aktive Synergie'
+                              : isEn
+                                ? 'Synergy Pair'
+                                : 'Synergie-Paar',
+                            title: isEn ? syn.nameEn : syn.nameDe,
+                            body: isEn ? syn.descEn : syn.descDe,
+                            meta: `${isEn ? c1?.nameEn : c1?.nameDe} + ${isEn ? c2?.nameEn : c2?.nameDe}`,
+                          })
+                        }
+                        onMouseLeave={() => setHoveredInfo(null)}
+                      >
+                        <PixelIcon
+                          name="synergy"
+                          size={12}
+                          color={isActive ? 'var(--mint)' : 'var(--text-dim)'}
+                        />
+                        <span style={{ flex: 1, fontWeight: isActive ? 700 : 400 }}>
+                          {isEn ? syn.nameEn : syn.nameDe}
+                        </span>
+                        <span className="mono" style={{ fontSize: 10, opacity: 0.78 }}>
+                          {(isEn ? c1?.nameEn : c1?.nameDe)?.split(' ').slice(-1)[0]} +{' '}
+                          {(isEn ? c2?.nameEn : c2?.nameDe)?.split(' ').slice(-1)[0]}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
               </>
             )}
 
             <div className="field-label" style={{ marginTop: 8 }}>
-              {isEn ? 'Active Charm (Idle Bonus)' : 'Aktiver Charm (Idle-Bonus)'}
+              {isEn ? 'Active Charm' : 'Aktiver Charm'}
             </div>
             {unlockedCharms.map((c) => {
               const info = CHARM_NAMES[c]
@@ -687,7 +899,7 @@ export function IdlePanel({
                   key={c}
                   type="button"
                   className={`choice-btn ${active ? 'selected' : ''}`}
-                  style={{ textAlign: 'left', width: '100%', padding: '8px 10px' }}
+                  style={{ textAlign: 'left', width: '100%', padding: '7px 10px' }}
                   onClick={() => onSelectCharm(c)}
                   onMouseEnter={() =>
                     setHoveredInfo({
@@ -703,20 +915,16 @@ export function IdlePanel({
                 </button>
               )
             })}
+
             <div className="idle-upgrade-item" style={{ marginTop: 4 }}>
               <div className="idle-upgrade-info">
-                <div className="idle-upgrade-title">{isEn ? 'Idle Records' : 'Idle-Rekorde'}</div>
+                <div className="idle-upgrade-title">{isEn ? 'Records' : 'Rekorde'}</div>
                 <p className="idle-upgrade-desc mono">
-                  {isEn ? 'Best Prob' : 'Beste Chance'}:{' '}
+                  {isEn ? 'Best Odds' : 'Beste Chance'}:{' '}
                   {state.bestIdleProbability !== null
                     ? formatPercent(state.bestIdleProbability)
                     : '—'}
-                  {' · '}
-                  {isEn ? 'Best Rate' : 'Beste Rate'}: {state.bestIdleRate.toFixed(2)} bit/Zug
-                </p>
-                <p className="idle-upgrade-desc mono">
-                  Karma: {karmaMult.toFixed(2)}× · Charm:{' '}
-                  {getCharmBonus(equippedCharm).shardMult.toFixed(2)}×
+                  {' · '}Karma {karmaMult.toFixed(2)}× · Charm {getCharmBonus(equippedCharm).shardMult.toFixed(2)}×
                 </p>
               </div>
             </div>
@@ -732,8 +940,8 @@ export function IdlePanel({
                   category: 'Ascent',
                   title: 'Paradox Ascent',
                   body: isEn
-                    ? 'Resets Shards & normal upgrades, but keeps Paradox Cores (+35% permanent Shards each), Companions, Achievements, and your Trophy Shelf!'
-                    : 'Setzt Shards & normale Upgrades zurück, behält aber Paradox-Kerne (+35 % permanente Shards je Kern), Begleiter, Erfolge und dein Ruhmregal!',
+                    ? 'Resets Shards & machines, but keeps Paradox Cores (+35% permanent Shards each), Companions, Achievements, and your Trophy Shelf!'
+                    : 'Setzt Shards & Automaten zurück, behält aber Paradox-Kerne (+35 % permanente Shards je Kern), Begleiter, Erfolge und dein Ruhmregal!',
                 })
               }
               onMouseLeave={() => setHoveredInfo(null)}
@@ -741,7 +949,7 @@ export function IdlePanel({
               <div className="idle-upgrade-title">
                 <span>Paradox Ascent</span>
                 <span className="mono idle-lvl-badge">
-                  {state.paradoxCores} Cores · #{state.ascentsCount}
+                  {state.paradoxCores} Cores ({prestigeMult.toFixed(2)}×) · #{state.ascentsCount}
                 </span>
               </div>
               <p className="idle-upgrade-desc">
@@ -816,7 +1024,7 @@ export function IdlePanel({
         )}
       </div>
 
-      {/* Hover / Focus Inspector Box */}
+      {/* Pinned Pixel Inspector Box */}
       <div className="idle-inspector" aria-live="polite">
         <div className="idle-inspector-cat">{activeInspector.category}</div>
         <div className="idle-inspector-title">{activeInspector.title}</div>

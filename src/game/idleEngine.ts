@@ -6,10 +6,11 @@ import {
 } from './companions'
 import { calculateRunRate } from './engine'
 import { ALL_IDLE_ACHIEVEMENTS } from './idleAchievements'
-import type { CharmId, CoinSide, DiceSides, GameId } from './types'
+import type { CharmId, CoinSide, DiceSides } from './types'
 
 export type BotStrategy = 'safe' | 'balanced' | 'greedy' | 'rate-tuner'
 export type IdleEra = 'kitchen' | 'velvet' | 'gold' | 'cosmic'
+export type TowerId = 'coin' | 'dice' | 'card' | 'roulette' | 'lotto' | 'oracle'
 
 export type IdleUpgradeId =
   | 'shardAmp'
@@ -27,7 +28,301 @@ export type IdleUpgradeId =
   | 'rateTuner'
   | 'critChance'
   | 'cardBot'
+  | 'rouletteBot'
+  | 'lottoBot'
+  | 'oracleBot'
   | 'offlineCap'
+
+export interface TowerDef {
+  id: TowerId
+  upgradeId: IdleUpgradeId
+  era: IdleEra
+  basePayout: number
+  baseIntervalSec: number
+  nameDe: string
+  nameEn: string
+  roleDe: string
+  roleEn: string
+}
+
+export const TOWER_DEFS: TowerDef[] = [
+  {
+    id: 'coin',
+    upgradeId: 'coinBot',
+    era: 'kitchen',
+    basePayout: 3,
+    baseIntervalSec: 2.0,
+    nameDe: 'Münz-Automat',
+    nameEn: 'Coin Automaton',
+    roleDe: 'Schnelle 50/50-Basis',
+    roleEn: 'Fast 50/50 foundation',
+  },
+  {
+    id: 'dice',
+    upgradeId: 'diceBot',
+    era: 'velvet',
+    basePayout: 7,
+    baseIntervalSec: 2.6,
+    nameDe: 'Würfel-Automat',
+    nameEn: 'Dice Automaton',
+    roleDe: 'Hohe Risiko-Rate (W6/W20)',
+    roleEn: 'High Risk Rate (d6/d20)',
+  },
+  {
+    id: 'card',
+    upgradeId: 'cardBot',
+    era: 'velvet',
+    basePayout: 18,
+    baseIntervalSec: 3.2,
+    nameDe: 'Karten-Mischer',
+    nameEn: 'Card Shuffler',
+    roleDe: '52er-Deck Jackpot-Motor',
+    roleEn: '52-card jackpot engine',
+  },
+  {
+    id: 'roulette',
+    upgradeId: 'rouletteBot',
+    era: 'gold',
+    basePayout: 55,
+    baseIntervalSec: 3.8,
+    nameDe: 'Roulette-Kessel',
+    nameEn: 'Roulette Wheel',
+    roleDe: '1:37 Risiko & Surge-Motor',
+    roleEn: '1:37 risk & Surge engine',
+  },
+  {
+    id: 'lotto',
+    upgradeId: 'lottoBot',
+    era: 'gold',
+    basePayout: 190,
+    baseIntervalSec: 4.5,
+    nameDe: 'Lotto-Trommel',
+    nameEn: 'Lotto Drum',
+    roleDe: 'Seltene Mega-Auszahlungen',
+    roleEn: 'Rare mega payouts',
+  },
+  {
+    id: 'oracle',
+    upgradeId: 'oracleBot',
+    era: 'cosmic',
+    basePayout: 750,
+    baseIntervalSec: 5.2,
+    nameDe: 'Quanten-Orakel',
+    nameEn: 'Quantum Oracle',
+    roleDe: 'Kosmischer Endspiel-Generator',
+    roleEn: 'Cosmic endgame generator',
+  },
+]
+
+export const TOWER_UPGRADE_IDS: IdleUpgradeId[] = TOWER_DEFS.map((t) => t.upgradeId)
+
+export type ShelfUpgradeIcon =
+  | 'coin'
+  | 'dice'
+  | 'card'
+  | 'roulette'
+  | 'lotto'
+  | 'oracle'
+  | 'synergy'
+  | 'bolt'
+
+export interface ShelfUpgradeDef {
+  id: string
+  cost: number
+  icon: ShelfUpgradeIcon
+  kind: 'milestone' | 'synergy'
+  targetTower?: TowerId
+  nameDe: string
+  nameEn: string
+  descDe: string
+  descEn: string
+  isUnlocked: (state: IdleState) => boolean
+}
+
+export const SHELF_UPGRADES: ShelfUpgradeDef[] = [
+  // Coin Milestones
+  {
+    id: 'coin_oil',
+    cost: 650,
+    icon: 'coin',
+    kind: 'milestone',
+    targetTower: 'coin',
+    nameDe: 'Geölte Münz-Rutsche',
+    nameEn: 'Oiled Coin Chute',
+    descDe: 'Münz-Automat produziert ×2 Shards.',
+    descEn: 'Coin Automaton produces ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.coinBot >= 5,
+  },
+  {
+    id: 'coin_turbo',
+    cost: 12000,
+    icon: 'coin',
+    kind: 'milestone',
+    targetTower: 'coin',
+    nameDe: 'Messing-Münzpresse',
+    nameEn: 'Brass Coin Press',
+    descDe: 'Münz-Automat produziert erneut ×2 Shards.',
+    descEn: 'Coin Automaton produces another ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.coinBot >= 15,
+  },
+  // Dice Milestones
+  {
+    id: 'dice_loaded',
+    cost: 2800,
+    icon: 'dice',
+    kind: 'milestone',
+    targetTower: 'dice',
+    nameDe: 'Polierte Würfelkanten',
+    nameEn: 'Polished Dice Edges',
+    descDe: 'Würfel-Automat produziert ×2 Shards.',
+    descEn: 'Dice Automaton produces ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.diceBot >= 5,
+  },
+  {
+    id: 'dice_tower',
+    cost: 45000,
+    icon: 'dice',
+    kind: 'milestone',
+    targetTower: 'dice',
+    nameDe: 'Samt-Würfelturm',
+    nameEn: 'Velvet Dice Tower',
+    descDe: 'Würfel-Automat produziert erneut ×2 Shards.',
+    descEn: 'Dice Automaton produces another ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.diceBot >= 15,
+  },
+  // Card Milestones
+  {
+    id: 'card_gold_deck',
+    cost: 9500,
+    icon: 'card',
+    kind: 'milestone',
+    targetTower: 'card',
+    nameDe: 'Goldrand-Kartendeck',
+    nameEn: 'Gold-Trimmed Deck',
+    descDe: 'Karten-Mischer produziert ×2 Shards.',
+    descEn: 'Card Shuffler produces ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.cardBot >= 5,
+  },
+  {
+    id: 'card_croupier',
+    cost: 160000,
+    icon: 'card',
+    kind: 'milestone',
+    targetTower: 'card',
+    nameDe: 'Meister-Croupier-Tisch',
+    nameEn: 'Master Croupier Table',
+    descDe: 'Karten-Mischer produziert erneut ×2 Shards.',
+    descEn: 'Card Shuffler produces another ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.cardBot >= 15,
+  },
+  // Roulette Milestones
+  {
+    id: 'roulette_ivory',
+    cost: 35000,
+    icon: 'roulette',
+    kind: 'milestone',
+    targetTower: 'roulette',
+    nameDe: 'Elfenbein-Kugel',
+    nameEn: 'Ivory Roulette Ball',
+    descDe: 'Roulette-Kessel produziert ×2 Shards.',
+    descEn: 'Roulette Wheel produces ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.rouletteBot >= 5,
+  },
+  {
+    id: 'roulette_double_zero',
+    cost: 550000,
+    icon: 'roulette',
+    kind: 'milestone',
+    targetTower: 'roulette',
+    nameDe: 'Monaco-Kugellager',
+    nameEn: 'Monaco Bearings',
+    descDe: 'Roulette-Kessel produziert erneut ×2 Shards.',
+    descEn: 'Roulette Wheel produces another ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.rouletteBot >= 15,
+  },
+  // Lotto Milestones
+  {
+    id: 'lotto_superzahl',
+    cost: 180000,
+    icon: 'lotto',
+    kind: 'milestone',
+    targetTower: 'lotto',
+    nameDe: 'Goldene Superzahl',
+    nameEn: 'Golden Super Number',
+    descDe: 'Lotto-Trommel produziert ×2 Shards.',
+    descEn: 'Lotto Drum produces ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.lottoBot >= 5,
+  },
+  // Oracle Milestones
+  {
+    id: 'oracle_singularity',
+    cost: 1200000,
+    icon: 'oracle',
+    kind: 'milestone',
+    targetTower: 'oracle',
+    nameDe: 'Wahrscheinlichkeits-Linse',
+    nameEn: 'Probability Lens',
+    descDe: 'Quanten-Orakel produziert ×2 Shards.',
+    descEn: 'Quantum Oracle produces ×2 Shards.',
+    isUnlocked: (s) => s.upgrades.oracleBot >= 5,
+  },
+  // Cross-Tower Synergies (Cookie-Clicker Style!)
+  {
+    id: 'syn_coin_dice',
+    cost: 1800,
+    icon: 'synergy',
+    kind: 'synergy',
+    nameDe: 'Synergie: Münz-Kaskade',
+    nameEn: 'Synergy: Coin Cascade',
+    descDe: 'Jedes Level des Münz-Automaten gibt +4 % Shards für den Würfel-Automaten.',
+    descEn: 'Every Coin Automaton level grants +4% Shards to the Dice Automaton.',
+    isUnlocked: (s) => s.upgrades.coinBot >= 3 && s.upgrades.diceBot >= 1,
+  },
+  {
+    id: 'syn_dice_card',
+    cost: 6200,
+    icon: 'synergy',
+    kind: 'synergy',
+    nameDe: 'Synergie: Salon-Taktik',
+    nameEn: 'Synergy: Salon Tactics',
+    descDe: 'Jedes Level des Würfel-Automaten gibt +4 % Shards für den Karten-Mischer.',
+    descEn: 'Every Dice Automaton level grants +4% Shards to the Card Shuffler.',
+    isUnlocked: (s) => s.upgrades.diceBot >= 3 && s.upgrades.cardBot >= 1,
+  },
+  {
+    id: 'syn_roulette_all',
+    cost: 28000,
+    icon: 'synergy',
+    kind: 'synergy',
+    nameDe: 'Synergie: Casino-Netzwerk',
+    nameEn: 'Synergy: Casino Network',
+    descDe: 'Jedes Level des Roulette-Kessels gibt +3 % Shards für alle Automaten.',
+    descEn: 'Every Roulette Wheel level grants +3% Shards to all machines.',
+    isUnlocked: (s) => s.upgrades.rouletteBot >= 2,
+  },
+  {
+    id: 'syn_lotto_crit',
+    cost: 120000,
+    icon: 'bolt',
+    kind: 'synergy',
+    nameDe: 'Synergie: Jackpot-Resonanz',
+    nameEn: 'Synergy: Jackpot Resonance',
+    descDe: 'Kritische Treffer geben ×2,5 statt ×2 Shards auf allen Tischen & Automaten.',
+    descEn: 'Critical hits deal ×2.5 instead of ×2 Shards across all tables & machines.',
+    isUnlocked: (s) => s.upgrades.lottoBot >= 2,
+  },
+  {
+    id: 'syn_oracle_all',
+    cost: 750000,
+    icon: 'synergy',
+    kind: 'synergy',
+    nameDe: 'Synergie: Quanten-Verschränkung',
+    nameEn: 'Synergy: Quantum Entanglement',
+    descDe: 'Jedes Level des Quanten-Orakels gibt +6 % Shards für ALLE Automaten & Tisch.',
+    descEn: 'Every Quantum Oracle level grants +6% Shards to ALL machines & table.',
+    isUnlocked: (s) => s.upgrades.oracleBot >= 2,
+  },
+]
 
 export interface UpgradeRequirement {
   id: IdleUpgradeId
@@ -163,7 +458,7 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     id: 'coinBot',
     stage: 2,
     category: 'automation',
-    maxLevel: 20,
+    maxLevel: 30,
     baseCost: 150,
     costScale: 1.72,
     requires: [{ id: 'unlockDice', minLevel: 1 }],
@@ -249,7 +544,7 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     id: 'diceBot',
     stage: 3,
     category: 'automation',
-    maxLevel: 20,
+    maxLevel: 30,
     baseCost: 580,
     costScale: 1.78,
     requires: [
@@ -303,7 +598,7 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     id: 'cardBot',
     stage: 3,
     category: 'automation',
-    maxLevel: 20,
+    maxLevel: 30,
     baseCost: 1800,
     costScale: 1.85,
     requires: [
@@ -316,9 +611,60 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     descDe: 'Schaltet Maschine #3 im Rack ein – höchstes Risiko-Potenzial.',
     descEn: 'Powers on Machine #3 in the Rack—highest risk-reward potential.',
     detailDe:
-      'Komplettiert dein 3-Maschinen-Rack und schaltet den Weg zum ersten Ascension-Reset frei.',
+      'Komplettiert dein Basis-Rack und öffnet den Weg zum ersten Ascension-Reset und dem Roulette-Kessel.',
     detailEn:
-      'Completes your 3-machine Rack and opens the path toward your first Ascension.',
+      'Completes your starter Rack and opens the path toward Ascension and the Roulette Wheel.',
+  },
+  {
+    id: 'rouletteBot',
+    stage: 3,
+    category: 'automation',
+    maxLevel: 30,
+    baseCost: 7500,
+    costScale: 1.82,
+    requires: [{ id: 'cardBot', minLevel: 2 }],
+    nameDe: 'Roulette-Kessel',
+    nameEn: 'Roulette Wheel',
+    descDe: 'Schaltet Maschine #4 frei – 1:37 Risiko & starker Surge-Motor.',
+    descEn: 'Powers on Machine #4—1:37 risk & strong Surge engine.',
+    detailDe:
+      'Der Samt-Salon-Klassiker im Rack. Hohe Risiko-Rate und starke Synergie mit früheren Automaten.',
+    detailEn:
+      'The Velvet Salon classic in your Rack. High Risk Rate and strong synergy with earlier machines.',
+  },
+  {
+    id: 'lottoBot',
+    stage: 3,
+    category: 'automation',
+    maxLevel: 30,
+    baseCost: 38000,
+    costScale: 1.86,
+    requires: [{ id: 'rouletteBot', minLevel: 2 }],
+    nameDe: 'Lotto-Trommel',
+    nameEn: 'Lotto Drum',
+    descDe: 'Schaltet Maschine #5 frei – seltene, riesige Jackpot-Treffer.',
+    descEn: 'Powers on Machine #5—rare, massive jackpot hits.',
+    detailDe:
+      'Die goldene Ziehungstrommel. Hoher Basis-Ertrag und schaltet die Jackpot-Resonanz (×2,5 Crits) frei.',
+    detailEn:
+      'The golden draw drum. High base payout and unlocks Jackpot Resonance (×2.5 Crits).',
+  },
+  {
+    id: 'oracleBot',
+    stage: 3,
+    category: 'automation',
+    maxLevel: 30,
+    baseCost: 240000,
+    costScale: 1.9,
+    requires: [{ id: 'lottoBot', minLevel: 2 }],
+    nameDe: 'Quanten-Orakel',
+    nameEn: 'Quantum Oracle',
+    descDe: 'Schaltet Maschine #6 frei – kosmischer Endspiel-Generator.',
+    descEn: 'Powers on Machine #6—cosmic endgame generator.',
+    detailDe:
+      'Krönung deiner Automaten-Leiter. Beugt die Wahrscheinlichkeit und verstärkt per Synergie das gesamte Imperium.',
+    detailEn:
+      'Crown jewel of your tower ladder. Bends probability and buffs your entire empire via synergy.',
   },
   {
     id: 'offlineCap',
@@ -714,8 +1060,8 @@ export const MECHANIC_POPUPS: Record<string, MechanicPopupDef> = {
       'Sobald deine Risiko-Rate bei ≥ 1,8 bit/Zug liegt, lädt sich die Rate-Surge-Leiste auf und gibt allen Maschinen einen fetten Zeit-Multiplikator!',
     bodyEn:
       'Whenever your Risk Rate is ≥ 1.8 bit/move, Rate Surge charges up and boosts all machines with a huge timed multiplier!',
-    tipDe: 'Stelle deine Bots im Tab „Bots“ auf „Rate-Tuner“ für automatische Optimierung.',
-    tipEn: 'Set your bots to "Rate-Tuner" in the Bots tab for automatic optimization.',
+    tipDe: 'Stelle deine Automaten in der Werkstatt direkt auf „Tuner“ für automatische Optimierung.',
+    tipEn: 'Set your machines directly to "Tuner" in the Workshop for automatic optimization.',
   },
   tax_crisis_start: {
     id: 'tax_crisis_start',
@@ -750,11 +1096,11 @@ export const MECHANIC_POPUPS: Record<string, MechanicPopupDef> = {
     badgeDe: 'Ascent 1 · Begleiter-Gilde',
     badgeEn: 'Ascent 1 · Companion Guild',
     bodyDe:
-      'Nach dem 1. Ascent ruft Omi Erna Verstärkung! Dein 1. Begleiter-Slot ist jetzt offen und Nachbar Herbert steht bereit. Im Tab „Build“ kannst du 12 Begleiter freischalten – und im Tab „Ascent“ den 2. Slot für Synergien (wie Kater Schnurri + Finanzbeamter Müller für 100 %-Wetten!) kaufen.',
+      'Nach dem 1. Ascent ruft Omi Erna Verstärkung! Dein 1. Begleiter-Slot ist jetzt offen und Nachbar Herbert steht bereit. Im Tab „Team“ kannst du 12 Begleiter freischalten – und im Tab „Ascent“ den 2. Slot für Synergien (wie Kater Schnurri + Finanzbeamter Müller für 100 %-Wetten!) kaufen.',
     bodyEn:
-      'After Ascent 1, Omi calls in backup! Your 1st Companion Slot is open with Neighbor Herbert ready. Unlock 12 Companions in the "Build" tab—and buy the 2nd Slot in "Ascent" to unleash Synergies (like Whiskers + Auditor Müller for 100% bets!).',
-    tipDe: 'Schau rechts im Tab „Build“ vorbei, um deinen ersten Begleiter auszurüsten!',
-    tipEn: 'Open the "Build" tab on the right to equip your first Companion!',
+      'After Ascent 1, Omi calls in backup! Your 1st Companion Slot is open with Neighbor Herbert ready. Unlock 12 Companions in the "Team" tab—and buy the 2nd Slot in "Ascent" to unleash Synergies (like Whiskers + Auditor Müller for 100% bets!).',
+    tipDe: 'Schau rechts im Tab „Team“ vorbei, um deinen ersten Begleiter auszurüsten!',
+    tipEn: 'Open the "Team" tab on the right to equip your first Companion!',
   },
   paparazzi_crisis_start: {
     id: 'paparazzi_crisis_start',
@@ -848,7 +1194,8 @@ export interface IdleState {
   bestIdleRate: number
   manual: ManualRunState
   upgrades: Record<IdleUpgradeId, number>
-  bots: Record<GameId, BotMachineState>
+  purchasedShelfUpgrades: string[]
+  bots: Record<TowerId, BotMachineState>
   taxCrisis: TaxCrisisState
   everDefeatedTax: boolean
   paparazziCrisis: TaxCrisisState
@@ -921,12 +1268,19 @@ export function createInitialIdleState(nowMs = Date.now()): IdleState {
       rateTuner: 0,
       critChance: 0,
       cardBot: 0,
+      rouletteBot: 0,
+      lottoBot: 0,
+      oracleBot: 0,
       offlineCap: 0,
     },
+    purchasedShelfUpgrades: [],
     bots: {
       coin: createBotMachine('safe'),
       dice: createBotMachine('balanced'),
       card: createBotMachine('balanced'),
+      roulette: createBotMachine('balanced'),
+      lotto: createBotMachine('balanced'),
+      oracle: createBotMachine('greedy'),
     },
     taxCrisis: {
       active: false,
@@ -1115,22 +1469,23 @@ export function getKarmaMultiplier(state: IdleState): number {
 }
 
 export function getBotIntervalSec(
-  game: GameId,
+  game: TowerId,
   level: number,
   charm: CharmId,
   equippedCompanions: CompanionId[] = [],
 ): number {
   if (level <= 0) return Infinity
-  const base = game === 'coin' ? 2.0 : game === 'dice' ? 2.8 : 3.5
+  const def = TOWER_DEFS.find((t) => t.id === game)
+  const base = def ? def.baseIntervalSec : 2.5
   let speedBonus = getCharmBonus(charm).speedMult
   if (equippedCompanions.includes('walter')) speedBonus *= 1.3
   const synergies = getActiveSynergies(equippedCompanions)
   if (synergies.some((s) => s.id === 'overdrive')) speedBonus *= 1.25
-  return Math.max(0.08, base / (Math.pow(1.22, level - 1) * speedBonus))
+  return Math.max(0.08, base / (Math.pow(1.2, level - 1) * speedBonus))
 }
 
 export function getStrategyStepProbability(
-  game: GameId,
+  game: TowerId,
   strategy: BotStrategy,
   rateSurgeActive: boolean,
 ): number {
@@ -1145,9 +1500,276 @@ export function getStrategyStepProbability(
     if (effective === 'balanced') return 1 / 6
     return 0.05
   }
-  if (effective === 'safe') return 0.5
-  if (effective === 'balanced') return 0.25
-  return 1 / 13
+  if (game === 'card') {
+    if (effective === 'safe') return 0.5
+    if (effective === 'balanced') return 0.25
+    return 1 / 13
+  }
+  if (game === 'roulette') {
+    if (effective === 'safe') return 18 / 37
+    if (effective === 'balanced') return 6 / 37
+    return 1 / 37
+  }
+  if (game === 'lotto') {
+    if (effective === 'safe') return 1 / 3
+    if (effective === 'balanced') return 1 / 10
+    return 1 / 50
+  }
+  // oracle
+  if (effective === 'safe') return 0.25
+  if (effective === 'balanced') return 0.08
+  return 0.01
+}
+
+export function getTowerMilestoneAndSynergyMult(state: IdleState, towerId: TowerId): number {
+  const owned = state.purchasedShelfUpgrades ?? []
+  let mult = 1
+  // Tower-specific milestones (×2 each)
+  if (towerId === 'coin') {
+    if (owned.includes('coin_oil')) mult *= 2
+    if (owned.includes('coin_turbo')) mult *= 2
+  } else if (towerId === 'dice') {
+    if (owned.includes('dice_loaded')) mult *= 2
+    if (owned.includes('dice_tower')) mult *= 2
+    if (owned.includes('syn_coin_dice')) mult *= 1 + state.upgrades.coinBot * 0.04
+  } else if (towerId === 'card') {
+    if (owned.includes('card_gold_deck')) mult *= 2
+    if (owned.includes('card_croupier')) mult *= 2
+    if (owned.includes('syn_dice_card')) mult *= 1 + state.upgrades.diceBot * 0.04
+  } else if (towerId === 'roulette') {
+    if (owned.includes('roulette_ivory')) mult *= 2
+    if (owned.includes('roulette_double_zero')) mult *= 2
+  } else if (towerId === 'lotto') {
+    if (owned.includes('lotto_superzahl')) mult *= 2
+  } else if (towerId === 'oracle') {
+    if (owned.includes('oracle_singularity')) mult *= 2
+  }
+  // Global cross-tower synergies
+  if (owned.includes('syn_roulette_all')) mult *= 1 + state.upgrades.rouletteBot * 0.03
+  if (owned.includes('syn_oracle_all')) mult *= 1 + state.upgrades.oracleBot * 0.06
+  return mult
+}
+
+export function getGlobalShelfSynergyMult(state: IdleState): number {
+  const owned = state.purchasedShelfUpgrades ?? []
+  let mult = 1
+  if (owned.includes('syn_oracle_all')) mult *= 1 + state.upgrades.oracleBot * 0.06
+  return mult
+}
+
+export function getCritMultiplier(state: IdleState): number {
+  return (state.purchasedShelfUpgrades ?? []).includes('syn_lotto_crit') ? 2.5 : 2
+}
+
+export interface MultiplierBreakdownItem {
+  id: string
+  labelDe: string
+  labelEn: string
+  value: number
+  isPenalty?: boolean
+}
+
+export function getMultiplierBreakdown(
+  state: IdleState,
+  charm: CharmId,
+): { total: number; items: MultiplierBreakdownItem[] } {
+  const ampMult = 1 + state.upgrades.shardAmp * 0.25
+  const prestigeMult = getPrestigeMultiplier(state.paradoxCores)
+  const karmaMult = getKarmaMultiplier(state)
+  const taxMult = getTaxCrisisMultiplier(state)
+  const charmShard = getCharmBonus(charm).shardMult
+  const activeBotsCount = TOWER_DEFS.filter(
+    (t) => state.upgrades[t.upgradeId] > 0 && state.bots[t.id]?.enabled,
+  ).length
+  const herbertMult = state.equippedCompanions.includes('herbert') ? 1.15 : 1
+  const lenaMult = state.equippedCompanions.includes('lena') && activeBotsCount >= 2 ? 1.25 : 1
+  const teamMult = herbertMult * lenaMult
+  const rateInfo = calculateRunRate(state.manual.probability, state.manual.hits)
+  const kevinMult = state.equippedCompanions.includes('kevin') ? 1.6 : 1
+  const paparazziMult = getPaparazziRateMultiplier(state)
+  const rateMult =
+    getRateMultiplier(
+      rateInfo.bitsPerMove,
+      charm,
+      state.upgrades.rateTuner,
+      state.rateSurgeActiveLeft > 0,
+    ) *
+    kevinMult *
+    paparazziMult
+  const auditMult = state.auditPenaltyLeft > 0 ? 0.5 : 1
+  const shelfMult = getGlobalShelfSynergyMult(state)
+
+  const items: MultiplierBreakdownItem[] = [
+    { id: 'amp', labelDe: 'Shard-Verstärker', labelEn: 'Shard Amplifier', value: ampMult },
+    { id: 'rate', labelDe: 'Risiko-Rate', labelEn: 'Risk Rate', value: rateMult },
+  ]
+  if (karmaMult !== 1) {
+    items.push({ id: 'karma', labelDe: 'Omis Karma', labelEn: "Omi's Karma", value: karmaMult })
+  }
+  if (prestigeMult !== 1) {
+    items.push({ id: 'cores', labelDe: 'Paradox-Cores', labelEn: 'Paradox Cores', value: prestigeMult })
+  }
+  if (charmShard !== 1) {
+    items.push({ id: 'charm', labelDe: 'Aktiver Charm', labelEn: 'Active Charm', value: charmShard })
+  }
+  if (teamMult !== 1) {
+    items.push({ id: 'team', labelDe: 'Begleiter-Team', labelEn: 'Companions', value: teamMult })
+  }
+  if (shelfMult !== 1) {
+    items.push({ id: 'shelf', labelDe: 'Quanten-Synergie', labelEn: 'Quantum Synergy', value: shelfMult })
+  }
+  if (taxMult !== 1) {
+    items.push({
+      id: 'tax',
+      labelDe: taxMult < 1 ? 'Finanzamt-Steuer' : 'Steuerfrei-Bonus',
+      labelEn: taxMult < 1 ? 'Tax Office Penalty' : 'Tax-Free Bonus',
+      value: taxMult,
+      isPenalty: taxMult < 1,
+    })
+  }
+  if (auditMult !== 1) {
+    items.push({
+      id: 'audit',
+      labelDe: 'Betriebsprüfung',
+      labelEn: 'Audit Penalty',
+      value: auditMult,
+      isPenalty: true,
+    })
+  }
+
+  const total = items.reduce((acc, it) => acc * it.value, 1)
+  return { total, items }
+}
+
+export interface TowerStats {
+  id: TowerId
+  level: number
+  enabled: boolean
+  intervalSec: number
+  stepProb: number
+  expectedSps: number
+  nextLevelDeltaSps: number
+  synergyMult: number
+}
+
+function computeTowerExpectedSpsForLevel(
+  state: IdleState,
+  def: TowerDef,
+  level: number,
+  charm: CharmId,
+): number {
+  if (level <= 0) return 0
+  const bot = state.bots[def.id]
+  const strategy = bot?.strategy ?? 'balanced'
+  const interval = getBotIntervalSec(def.id, level, charm, state.equippedCompanions)
+  const stepProb = getStrategyStepProbability(def.id, strategy, state.rateSurgeActiveLeft > 0)
+  const stepBits = -Math.log2(Math.max(stepProb, 1e-12))
+  const resetDelay = getAutoRestartDelaySec(state.upgrades.restartSpeed)
+  const avgCycleSec = interval + (1 - stepProb) * resetDelay
+  const hitsPerSec = stepProb / Math.max(avgCycleSec, 0.05)
+
+  const ampMult = 1 + state.upgrades.shardAmp * 0.25
+  const prestigeMult = getPrestigeMultiplier(state.paradoxCores)
+  const karmaMult = getKarmaMultiplier(state)
+  const taxMult = getTaxCrisisMultiplier(state)
+  const charmShard = getCharmBonus(charm).shardMult
+  const herbertMult = state.equippedCompanions.includes('herbert') ? 1.15 : 1
+  const auditMult = state.auditPenaltyLeft > 0 ? 0.5 : 1
+  const activeBotsCount = TOWER_DEFS.filter(
+    (t) => (t.id === def.id ? level > 0 : state.upgrades[t.upgradeId] > 0) && (state.bots[t.id]?.enabled ?? true),
+  ).length
+  const lenaMult = state.equippedCompanions.includes('lena') && activeBotsCount >= 2 ? 1.25 : 1
+  const synergies = getActiveSynergies(state.equippedCompanions)
+  const extraCrit = synergies.some((s) => s.id === 'daredevil') ? 0.15 : 0
+  const critProb = Math.min(0.6, state.upgrades.critChance * 0.03 + extraCrit)
+  const critFactor = 1 + critProb * (getCritMultiplier(state) - 1)
+  const rateMult = getRateMultiplier(
+    stepBits,
+    charm,
+    state.upgrades.rateTuner,
+    state.rateSurgeActiveLeft > 0,
+  )
+  const perHitStreakSlope = 0.12 + state.upgrades.streakMomentum * 0.06
+  const avgStreakHit = Math.min(6, 1 / Math.max(1 - stepProb, 0.15))
+  const avgStreakMult = 1 + Math.min(6, avgStreakHit * perHitStreakSlope)
+  const towerMult = getTowerMilestoneAndSynergyMult(state, def.id)
+
+  return (
+    hitsPerSec *
+    stepBits *
+    def.basePayout *
+    towerMult *
+    ampMult *
+    prestigeMult *
+    karmaMult *
+    taxMult *
+    charmShard *
+    herbertMult *
+    lenaMult *
+    auditMult *
+    rateMult *
+    avgStreakMult *
+    critFactor
+  )
+}
+
+export function getTowerStats(state: IdleState, towerId: TowerId, charm: CharmId): TowerStats {
+  const def = TOWER_DEFS.find((t) => t.id === towerId)!
+  const level = state.upgrades[def.upgradeId]
+  const enabled = state.bots[towerId]?.enabled ?? true
+  const intervalSec = getBotIntervalSec(towerId, Math.max(1, level), charm, state.equippedCompanions)
+  const stepProb = getStrategyStepProbability(
+    towerId,
+    state.bots[towerId]?.strategy ?? 'balanced',
+    state.rateSurgeActiveLeft > 0,
+  )
+  const expectedSps = enabled && level > 0 ? computeTowerExpectedSpsForLevel(state, def, level, charm) : 0
+  const nextSps = computeTowerExpectedSpsForLevel(state, def, level + 1, charm)
+  const currIfEnabled = level > 0 ? computeTowerExpectedSpsForLevel(state, def, level, charm) : 0
+  return {
+    id: towerId,
+    level,
+    enabled,
+    intervalSec,
+    stepProb,
+    expectedSps,
+    nextLevelDeltaSps: Math.max(0, nextSps - currIfEnabled),
+    synergyMult: getTowerMilestoneAndSynergyMult(state, towerId),
+  }
+}
+
+export function getExpectedTotalSps(state: IdleState, charm: CharmId): number {
+  return TOWER_DEFS.reduce((sum, t) => sum + getTowerStats(state, t.id, charm).expectedSps, 0)
+}
+
+export function getBulkUpgradeCost(
+  def: IdleUpgradeDef,
+  currentLevel: number,
+  amount: 1 | 5 | 'max',
+  availableShards: number,
+): { count: number; totalCost: number } {
+  const remaining = Math.max(0, def.maxLevel - currentLevel)
+  if (remaining <= 0) return { count: 0, totalCost: Infinity }
+  if (amount === 'max') {
+    let count = 0
+    let totalCost = 0
+    while (count < remaining) {
+      const nextCost = getUpgradeCost(def, currentLevel + count)
+      if (totalCost + nextCost > availableShards) break
+      totalCost += nextCost
+      count += 1
+    }
+    if (count === 0) {
+      return { count: 1, totalCost: getUpgradeCost(def, currentLevel) }
+    }
+    return { count, totalCost }
+  }
+  const targetCount = Math.min(amount, remaining)
+  let totalCost = 0
+  for (let i = 0; i < targetCount; i++) {
+    totalCost += getUpgradeCost(def, currentLevel + i)
+  }
+  return { count: targetCount, totalCost }
 }
 
 export function getRateMultiplier(
@@ -1372,7 +1994,8 @@ export function performManualIdlePlay(
     const paoloStreak = next.equippedCompanions.includes('paolo') ? 0.15 : 0
     const perHitStreakSlope = 0.14 + next.upgrades.streakMomentum * 0.06 + paoloStreak
     const streakMult = 1 + Math.min(8, next.manual.hits * perHitStreakSlope)
-    const critMult = isCrit ? 2 : 1
+    const critMult = isCrit ? getCritMultiplier(next) : 1
+    const globalShelfMult = getGlobalShelfSynergyMult(next)
 
     // Evaluate active Tax Office & Paparazzi Crisis proofs on manual hits!
     if (next.taxCrisis.active && !next.taxCrisis.defeated) {
@@ -1400,6 +2023,7 @@ export function performManualIdlePlay(
       rateMult *
       streakMult *
       critMult *
+      globalShelfMult *
       auditMult
     const gained = normalGained + smuggledShards
     next.shards += gained
@@ -1491,15 +2115,24 @@ export function restartManualIdleRun(prev: IdleState): IdleState {
 }
 
 export function buyIdleUpgrade(prev: IdleState, id: IdleUpgradeId): IdleState {
+  return buyIdleUpgradeBulk(prev, id, 1)
+}
+
+export function buyIdleUpgradeBulk(
+  prev: IdleState,
+  id: IdleUpgradeId,
+  amount: 1 | 5 | 'max',
+): IdleState {
   const def = IDLE_UPGRADES.find((u) => u.id === id)
   if (!def || !isUpgradeUnlocked(prev, def)) return prev
   const level = prev.upgrades[id]
-  const cost = getUpgradeCost(def, level)
-  if (prev.shards < cost || level >= def.maxLevel) return prev
+  if (level >= def.maxLevel) return prev
+  const { count, totalCost } = getBulkUpgradeCost(def, level, amount, prev.shards)
+  if (count <= 0 || prev.shards < totalCost) return prev
 
   const next: IdleState = structuredClone(prev)
-  next.shards -= cost
-  next.upgrades[id] = level + 1
+  next.shards -= totalCost
+  next.upgrades[id] = level + count
   grantAchievement(next, 'wake_and_bake')
 
   if (id === 'missShield' && level === 0) {
@@ -1513,6 +2146,20 @@ export function buyIdleUpgrade(prev: IdleState, id: IdleUpgradeId): IdleState {
     next.manual.streakShards = 0
     next.manual.autoRestartTimerLeft = 0
   }
+  evaluateBucketAndAchievements(next)
+  return next
+}
+
+export function buyShelfUpgrade(prev: IdleState, shelfId: string): IdleState {
+  const def = SHELF_UPGRADES.find((u) => u.id === shelfId)
+  if (!def) return prev
+  const owned = prev.purchasedShelfUpgrades ?? []
+  if (owned.includes(shelfId) || !def.isUnlocked(prev) || prev.shards < def.cost) return prev
+
+  const next: IdleState = structuredClone(prev)
+  next.shards -= def.cost
+  next.purchasedShelfUpgrades = [...owned, shelfId]
+  grantAchievement(next, 'wake_and_bake')
   evaluateBucketAndAchievements(next)
   return next
 }
@@ -1561,7 +2208,7 @@ export function performPrestige(prev: IdleState, charm: CharmId): IdleState {
   return fresh
 }
 
-function rollVisualFace(game: GameId, hit: boolean, rng: () => number): string {
+function rollVisualFace(game: TowerId, hit: boolean, rng: () => number): string {
   if (game === 'coin') {
     const side: CoinSide = rng() < 0.5 ? 'Kopf' : 'Zahl'
     return side
@@ -1570,11 +2217,23 @@ function rollVisualFace(game: GameId, hit: boolean, rng: () => number): string {
     const val = Math.floor(rng() * 6) + 1
     return `W6: ${val}`
   }
-  const suits = ['♥', '♦', '♠', '♣']
-  const ranks = ['A', 'K', 'D', 'B', '10', '9', '7']
-  const s = suits[Math.floor(rng() * suits.length)]
-  const r = ranks[Math.floor(rng() * ranks.length)]
-  return hit ? `${s}${r}` : `${s}${r}`
+  if (game === 'card') {
+    const suits = ['♥', '♦', '♠', '♣']
+    const ranks = ['A', 'K', 'D', 'B', '10', '9', '7']
+    const s = suits[Math.floor(rng() * suits.length)]
+    const r = ranks[Math.floor(rng() * ranks.length)]
+    return hit ? `${s}${r}` : `${s}${r}`
+  }
+  if (game === 'roulette') {
+    const num = Math.floor(rng() * 37)
+    return num === 0 ? '0 · GRÜN' : `#${num}`
+  }
+  if (game === 'lotto') {
+    const ball = Math.floor(rng() * 49) + 1
+    return `★ ${ball}`
+  }
+  const pct = (rng() * 9.9 + 0.1).toFixed(1)
+  return hit ? `Ψ ${pct}%` : `Ø ${pct}%`
 }
 
 const MAX_SIM_STEPS_PER_BOT_TICK = 25
@@ -1628,12 +2287,6 @@ export function tickIdleState(
   }
 
   let tickShards = 0
-  const botEntries: [GameId, IdleUpgradeId][] = [
-    ['coin', 'coinBot'],
-    ['dice', 'diceBot'],
-    ['card', 'cardBot'],
-  ]
-
   const ampMult = 1 + next.upgrades.shardAmp * 0.25
   const prestigeMult = getPrestigeMultiplier(next.paradoxCores)
   const karmaMult = getKarmaMultiplier(next)
@@ -1641,22 +2294,20 @@ export function tickIdleState(
   const charmShard = getCharmBonus(charm).shardMult
   const herbertMult = next.equippedCompanions.includes('herbert') ? 1.15 : 1
   const auditMult = next.auditPenaltyLeft > 0 ? 0.5 : 1
-  const activeBotsCount = (
-    [
-      ['coin', 'coinBot'],
-      ['dice', 'diceBot'],
-      ['card', 'cardBot'],
-    ] as [GameId, IdleUpgradeId][]
-  ).filter(([g, u]) => next.upgrades[u] > 0 && next.bots[g].enabled).length
+  const activeBotsCount = TOWER_DEFS.filter(
+    (t) => next.upgrades[t.upgradeId] > 0 && next.bots[t.id]?.enabled,
+  ).length
   const lenaMult = next.equippedCompanions.includes('lena') && activeBotsCount >= 2 ? 1.25 : 1
   const extraCrit = synergies.some((s) => s.id === 'daredevil') ? 0.15 : 0
   const critProb = Math.min(0.6, next.upgrades.critChance * 0.03 + extraCrit)
+  const critMultVal = getCritMultiplier(next)
   const perHitStreakSlope = 0.12 + next.upgrades.streakMomentum * 0.06
 
-  for (const [game, upgId] of botEntries) {
-    const level = next.upgrades[upgId]
+  for (const towerDef of TOWER_DEFS) {
+    const game = towerDef.id
+    const level = next.upgrades[towerDef.upgradeId]
     const bot = next.bots[game]
-    if (level <= 0 || !bot.enabled) continue
+    if (level <= 0 || !bot || !bot.enabled) continue
 
     // Machine reset cooldown after a miss (scaled down by Turbo-Reset!)
     if (bot.resetCooldownLeft > 0) {
@@ -1672,6 +2323,7 @@ export function tickIdleState(
 
     const stepProb = getStrategyStepProbability(game, bot.strategy, next.rateSurgeActiveLeft > 0)
     const stepBits = -Math.log2(Math.max(stepProb, 1e-12))
+    const towerMult = getTowerMilestoneAndSynergyMult(next, game)
 
     if (stepsDue <= MAX_SIM_STEPS_PER_BOT_TICK) {
       for (let i = 0; i < stepsDue; i++) {
@@ -1705,7 +2357,8 @@ export function tickIdleState(
           const streakMult = 1 + Math.min(6, bot.currentHits * perHitStreakSlope)
           const gained =
             stepBits *
-            3 *
+            towerDef.basePayout *
+            towerMult *
             ampMult *
             prestigeMult *
             karmaMult *
@@ -1716,7 +2369,7 @@ export function tickIdleState(
             auditMult *
             rateMult *
             streakMult *
-            (isCrit ? 2 : 1)
+            (isCrit ? critMultVal : 1)
           next.shards += gained
           next.totalShardsThisPrestige += gained
           next.lifetimeShards += gained
@@ -1745,7 +2398,8 @@ export function tickIdleState(
       const gained =
         expectedHits *
         stepBits *
-        3 *
+        towerDef.basePayout *
+        towerMult *
         ampMult *
         prestigeMult *
         karmaMult *
@@ -1769,8 +2423,11 @@ export function tickIdleState(
   }
 
   evaluateBucketAndAchievements(next)
+  const expectedSps = getExpectedTotalSps(next, charm)
   const instantRate = tickShards / Math.max(deltaSeconds, 0.05)
-  next.shardsPerSecond = next.shardsPerSecond * 0.8 + instantRate * 0.2
+  // Smooth blend anchored toward expectedSps so the displayed rate feels steady & transparent
+  next.shardsPerSecond =
+    expectedSps > 0 ? expectedSps * 0.7 + (next.shardsPerSecond * 0.8 + instantRate * 0.2) * 0.3 : next.shardsPerSecond * 0.8 + instantRate * 0.2
   next.lastTickAt = nowMs
   return next
 }

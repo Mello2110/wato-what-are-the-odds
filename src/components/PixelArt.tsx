@@ -1,6 +1,6 @@
 import type { CompanionId } from '../game/companions'
 import type { IdleAchievementCategory } from '../game/idleAchievements'
-import type { IdleEra, TrophyId } from '../game/idleEngine'
+import type { IdleEra, TowerId, TrophyId } from '../game/idleEngine'
 import type { CoinSide } from '../game/types'
 
 interface PixelCoinProps {
@@ -364,7 +364,16 @@ export function PixelTrophySprite({ id, size = 34 }: { id: TrophyId; size?: numb
   )
 }
 
-export type PixelIconName = 'lock' | 'star' | 'bolt' | 'shield' | 'alert' | 'check' | 'box' | 'camera'
+export type PixelIconName =
+  | 'lock'
+  | 'star'
+  | 'bolt'
+  | 'shield'
+  | 'alert'
+  | 'check'
+  | 'box'
+  | 'camera'
+  | 'synergy'
 
 export function PixelIcon({
   name,
@@ -455,8 +464,199 @@ export function PixelIcon({
           <rect x="5" y="6" width="2" height="2" fill="#38bdf8" />
         </>
       )}
+      {name === 'synergy' && (
+        <>
+          <rect x="1" y="4" width="4" height="4" fill={color} />
+          <rect x="2" y="5" width="2" height="2" fill="#0c0806" />
+          <rect x="7" y="4" width="4" height="4" fill={color} />
+          <rect x="8" y="5" width="2" height="2" fill="#0c0806" />
+          <rect x="4" y="5" width="4" height="2" fill={color} />
+          <rect x="5" y="2" width="2" height="2" fill="#fde047" />
+          <rect x="5" y="8" width="2" height="2" fill="#fde047" />
+        </>
+      )}
     </svg>
   )
+}
+
+export function PixelRouletteSprite({ spinning = false, size = 48 }: { spinning?: boolean; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+      className={`px-sprite ${spinning ? 'px-dice-tumble' : ''}`}
+      aria-hidden="true"
+    >
+      {/* Outer dark wood rim */}
+      <rect x="4" y="1" width="8" height="1" fill="#2c160c" />
+      <rect x="2" y="2" width="2" height="1" fill="#2c160c" />
+      <rect x="12" y="2" width="2" height="1" fill="#2c160c" />
+      <rect x="1" y="4" width="1" height="8" fill="#2c160c" />
+      <rect x="14" y="4" width="1" height="8" fill="#2c160c" />
+      <rect x="2" y="13" width="2" height="1" fill="#2c160c" />
+      <rect x="12" y="13" width="2" height="1" fill="#2c160c" />
+      <rect x="4" y="14" width="8" height="1" fill="#2c160c" />
+
+      {/* Mahogany bowl */}
+      <rect x="4" y="2" width="8" height="12" fill="#7c2d12" />
+      <rect x="2" y="4" width="12" height="8" fill="#7c2d12" />
+      <rect x="3" y="3" width="10" height="10" fill="#9a3412" />
+
+      {/* Alternating Red / Black / Green Zero wheel ring */}
+      <rect x="5" y="3" width="2" height="2" fill="#22c55e" />
+      <rect x="7" y="3" width="2" height="2" fill="#e11d48" />
+      <rect x="9" y="3" width="2" height="2" fill="#0f172a" />
+      <rect x="11" y="5" width="2" height="2" fill="#e11d48" />
+      <rect x="11" y="7" width="2" height="2" fill="#0f172a" />
+      <rect x="11" y="9" width="2" height="2" fill="#e11d48" />
+      <rect x="9" y="11" width="2" height="2" fill="#0f172a" />
+      <rect x="7" y="11" width="2" height="2" fill="#e11d48" />
+      <rect x="5" y="11" width="2" height="2" fill="#0f172a" />
+      <rect x="3" y="9" width="2" height="2" fill="#e11d48" />
+      <rect x="3" y="7" width="2" height="2" fill="#0f172a" />
+      <rect x="3" y="5" width="2" height="2" fill="#e11d48" />
+
+      {/* Brass turret hub */}
+      <rect x="5" y="5" width="6" height="6" fill="#ca8a04" />
+      <rect x="6" y="6" width="4" height="4" fill="#facc15" />
+      <rect x="7" y="7" width="2" height="2" fill="#fef08a" />
+      <rect x="7" y="5" width="2" height="1" fill="#fef9c3" />
+      <rect x="5" y="7" width="1" height="2" fill="#fef9c3" />
+      <rect x="10" y="7" width="1" height="2" fill="#92400e" />
+      <rect x="7" y="10" width="2" height="1" fill="#92400e" />
+
+      {/* Ivory ball */}
+      <rect x="10" y="4" width="2" height="2" fill="#f8fafc" />
+    </svg>
+  )
+}
+
+export function PixelLottoSprite({ spinning = false, size = 48 }: { spinning?: boolean; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+      className={`px-sprite ${spinning ? 'px-dice-tumble' : ''}`}
+      aria-hidden="true"
+    >
+      {/* Stand base */}
+      <rect x="3" y="13" width="10" height="2" fill="#92400e" />
+      <rect x="4" y="12" width="8" height="1" fill="#eab308" />
+      <rect x="4" y="9" width="1" height="4" fill="#ca8a04" />
+      <rect x="11" y="9" width="1" height="4" fill="#ca8a04" />
+
+      {/* Golden wire drum */}
+      <rect x="5" y="2" width="6" height="1" fill="#facc15" />
+      <rect x="3" y="3" width="2" height="1" fill="#eab308" />
+      <rect x="11" y="3" width="2" height="1" fill="#eab308" />
+      <rect x="2" y="4" width="1" height="5" fill="#eab308" />
+      <rect x="13" y="4" width="1" height="5" fill="#eab308" />
+      <rect x="3" y="9" width="2" height="1" fill="#ca8a04" />
+      <rect x="11" y="9" width="2" height="1" fill="#ca8a04" />
+      <rect x="5" y="10" width="6" height="1" fill="#ca8a04" />
+
+      {/* Dark drum interior */}
+      <rect x="3" y="4" width="10" height="5" fill="#1e1b2e" />
+      <rect x="5" y="3" width="6" height="7" fill="#1e1b2e" />
+
+      {/* Colorful pixel lottery balls */}
+      <rect x="4" y="5" width="2" height="2" fill="#fb7185" />
+      <rect x="7" y="4" width="2" height="2" fill="#facc15" />
+      <rect x="10" y="5" width="2" height="2" fill="#38bdf8" />
+      <rect x="6" y="7" width="2" height="2" fill="#4ade80" />
+      <rect x="9" y="7" width="2" height="2" fill="#c084fc" />
+      {/* Specular dots */}
+      <rect x="7" y="4" width="1" height="1" fill="#fef9c3" />
+      <rect x="10" y="5" width="1" height="1" fill="#e0f2fe" />
+
+      {/* Brass crank handle */}
+      <rect x="14" y="6" width="1" height="2" fill="#facc15" />
+      <rect x="14" y="5" width="2" height="1" fill="#fef08a" />
+    </svg>
+  )
+}
+
+export function PixelOracleSprite({ pulsing = false, size = 48 }: { pulsing?: boolean; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+      className={`px-sprite ${pulsing ? 'px-coin-spin' : ''}`}
+      aria-hidden="true"
+    >
+      {/* Orbiting quantum ring */}
+      <rect x="1" y="7" width="2" height="2" fill="#38bdf8" />
+      <rect x="13" y="7" width="2" height="2" fill="#38bdf8" />
+      <rect x="3" y="3" width="2" height="1" fill="#a855f7" />
+      <rect x="11" y="3" width="2" height="1" fill="#a855f7" />
+      <rect x="3" y="12" width="2" height="1" fill="#a855f7" />
+      <rect x="11" y="12" width="2" height="1" fill="#a855f7" />
+
+      {/* Crystal diamond core */}
+      <rect x="7" y="1" width="2" height="14" fill="#7c3aed" />
+      <rect x="5" y="3" width="6" height="10" fill="#9333ea" />
+      <rect x="4" y="5" width="8" height="6" fill="#a855f7" />
+
+      {/* Glowing eye / probability pupil */}
+      <rect x="5" y="6" width="6" height="4" fill="#0f172a" />
+      <rect x="6" y="7" width="4" height="2" fill="#38bdf8" />
+      <rect x="7" y="7" width="2" height="2" fill="#fef08a" />
+      <rect x="7" y="2" width="1" height="2" fill="#f5d0fe" />
+    </svg>
+  )
+}
+
+export function PixelTowerSprite({
+  id,
+  era = 'kitchen',
+  size = 44,
+  animating = false,
+  face,
+}: {
+  id: TowerId
+  era?: IdleEra
+  size?: number
+  animating?: boolean
+  face?: string
+}) {
+  if (id === 'coin') {
+    return (
+      <PixelCoinSprite
+        side={face === 'Zahl' ? 'Zahl' : 'Kopf'}
+        flipping={animating}
+        size={size}
+        era={era}
+      />
+    )
+  }
+  if (id === 'dice') {
+    const num = face ? Number(face.replace(/\D/g, '')) || 6 : 6
+    return <PixelDiceSprite value={num} sides={6} rolling={animating} size={size} era={era} />
+  }
+  if (id === 'card') {
+    const label = face || 'A♥'
+    return (
+      <PixelCardSprite
+        label={label}
+        isRed={label.includes('♥') || label.includes('♦')}
+        flipping={animating}
+        size={size}
+      />
+    )
+  }
+  if (id === 'roulette') {
+    return <PixelRouletteSprite spinning={animating} size={size} />
+  }
+  if (id === 'lotto') {
+    return <PixelLottoSprite spinning={animating} size={size} />
+  }
+  return <PixelOracleSprite pulsing={animating} size={size} />
 }
 
 const COMPANION_PALETTES: Record<
