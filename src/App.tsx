@@ -10,7 +10,7 @@ import {
   RulesIcon,
   SettingsIcon,
 } from './components/GameIcons'
-import { IdlePanel } from './components/IdlePanel'
+import { IdleCockpit } from './components/IdleCockpit'
 import { LeaderboardTable } from './components/LeaderboardTable'
 import { MellowFooter } from './components/MellowFooter'
 import { Modal } from './components/Modal'
@@ -25,7 +25,7 @@ import {
   MECHANIC_POPUPS,
   performManualIdlePlay,
   performPrestige,
-  restartIdleRun,
+  restartManualIdleRun,
   tickIdleState,
   type BotStrategy,
   type IdleState,
@@ -106,8 +106,19 @@ function loadIdleStateFromStorage(playerName?: string | null): IdleState {
     return {
       ...base,
       ...parsed,
+      manual: { ...base.manual, ...(parsed.manual ?? {}) },
       upgrades: { ...base.upgrades, ...(parsed.upgrades ?? {}) },
-      bots: { ...base.bots, ...(parsed.bots ?? {}) },
+      bots: {
+        coin: { ...base.bots.coin, ...(parsed.bots?.coin ?? {}) },
+        dice: { ...base.bots.dice, ...(parsed.bots?.dice ?? {}) },
+        card: { ...base.bots.card, ...(parsed.bots?.card ?? {}) },
+      },
+      checkedBucketIds: Array.isArray(parsed.checkedBucketIds) ? parsed.checkedBucketIds : [],
+      unlockedTrophies: Array.isArray(parsed.unlockedTrophies) ? parsed.unlockedTrophies : [],
+      unlockedAchievements: Array.isArray(parsed.unlockedAchievements)
+        ? parsed.unlockedAchievements
+        : [],
+      seenPopups: Array.isArray(parsed.seenPopups) ? parsed.seenPopups : [],
     }
   } catch {
     return createInitialIdleState()
@@ -463,45 +474,35 @@ export function App() {
     navigateTo('game')
   }
 
+  const handleManualIdlePlay = (res: {
+    game: GameId
+    predictionLabel: string
+    outcomeLabel: string
+    stepProbability: number
+    hit: boolean
+  }) => {
+    setIdleState((prev) => {
+      const { nextState } = performManualIdlePlay(
+        prev,
+        res.stepProbability,
+        res.hit,
+        idleCharm,
+        res.outcomeLabel,
+      )
+      return nextState
+    })
+  }
+
+  const handleManualIdleRestart = () => {
+    setIdleState((prev) => restartManualIdleRun(prev))
+  }
+
   const handleGameResult = async (res: {
     predictionLabel: string
     outcomeLabel: string
     stepProbability: number
     hit: boolean
   }) => {
-    if (playMode === 'idle') {
-      const { nextState, shardsGained, shielded, crit } = performManualIdlePlay(
-        idleState,
-        res.stepProbability,
-        res.hit,
-        idleCharm,
-      )
-      setIdleState(nextState)
-      const step: RunStep = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        game: activeGame,
-        predictionLabel: res.predictionLabel,
-        outcomeLabel: res.outcomeLabel,
-        stepProbability: res.stepProbability,
-        cumulativeProbability: nextState.currentProbability,
-        hit: res.hit || shielded,
-      }
-      setHistory((prev) => {
-        const next = res.hit || shielded ? [...prev, step] : [step]
-        return next.length > 40 ? next.slice(-40) : next
-      })
-      setLastTurnFeedback({
-        hit: res.hit || shielded,
-        predictionLabel: res.predictionLabel,
-        outcomeLabel: shielded
-          ? `${res.outcomeLabel} (🛡️ ${lang === 'en' ? 'Shield saved!' : 'Schild gerettet!'})`
-          : shardsGained > 0
-            ? `${res.outcomeLabel} (${crit ? '⚡ CRIT! ' : ''}+${formatCompact(shardsGained, lang)} Shards)`
-            : res.outcomeLabel,
-      })
-      return
-    }
-
     const nextProb = res.hit ? probability * res.stepProbability : probability
     const step: RunStep = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -606,12 +607,6 @@ export function App() {
   }
 
   const handleQuickRestartInGame = () => {
-    if (playMode === 'idle') {
-      setIdleState((prev) => restartIdleRun(prev))
-      setHistory([])
-      setLastTurnFeedback(null)
-      return
-    }
     resetRunState()
   }
 
@@ -716,7 +711,7 @@ export function App() {
   const successfulCount = history.filter((s) => s.hit).length
 
   return (
-    <div className={`app-shell ${playMode === 'idle' && screen === 'game' ? 'app-shell-wide' : ''}`}>
+    <div className={`app-shell ${playMode === 'idle' && (screen === 'hub' || screen === 'game') ? 'app-shell-wide' : ''}`}>
       <CharmCursor charm={profile.cosmetics.charm} reducedMotion={reducedMotion} />
       <a href="#main-content" className="skip-link">
         {t.skipToMain}
@@ -963,7 +958,58 @@ export function App() {
           </div>
         )}
 
-        {screen === 'hub' && (
+        {(screen === 'hub' || screen === 'game') && playMode === 'idle' && (() => {
+          const unlockedCharms: CharmId[] = CHARM_OPTIONS.filter(
+            (c) => !c.unlockBy || profile.unlockedIds.includes(c.unlockBy),
+          ).map((c) => c.id)
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="stack-row" style={{ justifyContent: 'space-between' }}>
+                <div className="segmented" role="group" aria-label={lang === 'en' ? 'Game Mode' : 'Spielmodus'}>
+                  <button
+                    type="button"
+                    className="segmented-btn"
+                    onClick={() => handleSwitchPlayMode('classic')}
+                  >
+                    Classic
+                  </button>
+                  <button
+                    type="button"
+                    className="segmented-btn active"
+                    onClick={() => handleSwitchPlayMode('idle')}
+                  >
+                    Idle
+                  </button>
+                </div>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {lang === 'en'
+                    ? 'WATO Idle · Omi Erna Edition'
+                    : 'WATO Idle · Omi Erna Edition'}
+                </span>
+              </div>
+
+              <IdleCockpit
+                state={idleState}
+                equippedCharm={idleCharm}
+                unlockedCharms={unlockedCharms}
+                lang={lang}
+                reducedMotion={reducedMotion}
+                quickRestartLabel={t.quickRestart}
+                onManualPlay={handleManualIdlePlay}
+                onManualRestart={handleManualIdleRestart}
+                onBuyUpgrade={handleBuyIdleUpgrade}
+                onToggleBot={handleToggleIdleBot}
+                onSetBotStrategy={handleSetIdleBotStrategy}
+                onSelectCharm={setIdleCharm}
+                onPrestige={handleIdlePrestige}
+                onOpenHelp={() => setActiveMechanicPopupId('welcome_idle')}
+              />
+            </div>
+          )
+        })()}
+
+        {screen === 'hub' && playMode === 'classic' && (
           <div>
             <section className="panel">
               <div className="stack-row" style={{ justifyContent: 'space-between' }}>
@@ -981,14 +1027,14 @@ export function App() {
                   <div className="segmented" role="group" aria-label={lang === 'en' ? 'Game Mode' : 'Spielmodus'}>
                     <button
                       type="button"
-                      className={`segmented-btn ${playMode === 'classic' ? 'active' : ''}`}
+                      className="segmented-btn active"
                       onClick={() => handleSwitchPlayMode('classic')}
                     >
                       Classic
                     </button>
                     <button
                       type="button"
-                      className={`segmented-btn ${playMode === 'idle' ? 'active' : ''}`}
+                      className="segmented-btn"
                       onClick={() => handleSwitchPlayMode('idle')}
                     >
                       Idle
@@ -1073,166 +1119,128 @@ export function App() {
           </div>
         )}
 
-        {screen === 'game' && (() => {
-          const isIdle = playMode === 'idle'
-          const effectiveRunEnded = isIdle ? idleState.runEnded : runEnded
-          const effectiveProb = isIdle ? idleState.currentProbability : probability
-          const effectiveMoveCount = isIdle
-            ? idleState.currentHits + (effectiveRunEnded ? 0 : 1)
-            : history.length + (effectiveRunEnded ? 0 : 1)
-          const endScreenBtn =
-            !isIdle && effectiveRunEnded ? (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => navigateTo('end')}
-              >
-                {t.endScreen}
-              </button>
-            ) : undefined
-
-          const unlockedCharms: CharmId[] = CHARM_OPTIONS.filter(
-            (c) => !c.unlockBy || profile.unlockedIds.includes(c.unlockBy),
-          ).map((c) => c.id)
+        {screen === 'game' && playMode === 'classic' && (() => {
+          const endScreenBtn = runEnded ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => navigateTo('end')}
+            >
+              {t.endScreen}
+            </button>
+          ) : undefined
 
           return (
-            <div className={isIdle ? 'idle-layout' : undefined}>
-              <div className={isIdle ? 'idle-main-col' : undefined}>
-                <section className="panel">
-                  <div
-                    className="stack-row"
-                    style={{ justifyContent: 'space-between', marginBottom: 18 }}
-                  >
-                    <div>
-                      <h1 className="h1" style={{ fontSize: 23, marginBottom: 2 }}>
-                        {GAME_TITLES[lang][activeGame]}
-                      </h1>
-                      <p className="subtitle">
-                        {t.moveLabel(effectiveMoveCount)}
-                        {isIdle && effectiveRunEnded && idleState.upgrades.autoRestart > 0
-                          ? ` · Auto-Restart in ${idleState.autoRestartTimerLeft.toFixed(1)}s`
-                          : ''}
-                      </p>
-                    </div>
-                    <div className="stack-row">
-                      <div
-                        className="segmented"
-                        role="group"
-                        aria-label={lang === 'en' ? 'Game Mode' : 'Spielmodus'}
-                      >
-                        <button
-                          type="button"
-                          className={`segmented-btn ${playMode === 'classic' ? 'active' : ''}`}
-                          onClick={() => handleSwitchPlayMode('classic')}
-                        >
-                          Classic
-                        </button>
-                        <button
-                          type="button"
-                          className={`segmented-btn ${playMode === 'idle' ? 'active' : ''}`}
-                          onClick={() => handleSwitchPlayMode('idle')}
-                        >
-                          Idle
-                        </button>
-                      </div>
-                      {!effectiveRunEnded && (
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          onClick={() => navigateTo('hub')}
-                        >
-                          {t.otherGame}
-                        </button>
-                      )}
-                    </div>
+            <div>
+              <section className="panel">
+                <div
+                  className="stack-row"
+                  style={{ justifyContent: 'space-between', marginBottom: 18 }}
+                >
+                  <div>
+                    <h1 className="h1" style={{ fontSize: 23, marginBottom: 2 }}>
+                      {GAME_TITLES[lang][activeGame]}
+                    </h1>
+                    <p className="subtitle">{t.moveLabel(history.length + (runEnded ? 0 : 1))}</p>
                   </div>
-
-                  <div
-                    className={`result-slot ${
-                      lastTurnFeedback ? (lastTurnFeedback.hit ? 'hit' : 'miss') : ''
-                    }`}
-                    role="status"
-                    aria-live="polite"
-                  >
-                    {lastTurnFeedback ? (
-                      <div>
-                        <strong>{lastTurnFeedback.hit ? t.hitLabel : t.missLabel}</strong>
-                        <span style={{ marginLeft: 10, opacity: 0.92 }}>
-                          {t.tipLabel}: {lastTurnFeedback.predictionLabel} | {t.resultLabel}:{' '}
-                          {lastTurnFeedback.outcomeLabel}
-                        </span>
-                      </div>
-                    ) : (
-                      <span>{t.readyPrompt}</span>
+                  <div className="stack-row">
+                    <div
+                      className="segmented"
+                      role="group"
+                      aria-label={lang === 'en' ? 'Game Mode' : 'Spielmodus'}
+                    >
+                      <button
+                        type="button"
+                        className="segmented-btn active"
+                        onClick={() => handleSwitchPlayMode('classic')}
+                      >
+                        Classic
+                      </button>
+                      <button
+                        type="button"
+                        className="segmented-btn"
+                        onClick={() => handleSwitchPlayMode('idle')}
+                      >
+                        Idle
+                      </button>
+                    </div>
+                    {!runEnded && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => navigateTo('hub')}
+                      >
+                        {t.otherGame}
+                      </button>
                     )}
                   </div>
+                </div>
 
-                  {activeGame === 'coin' && (
-                    <CoinGame
-                      disabled={effectiveRunEnded}
-                      currentProbability={effectiveProb}
-                      reducedMotion={reducedMotion}
-                      coinSkin={profile.cosmetics.coinSkin}
-                      unlocks={getCoinUnlockState(profile.unlockedIds)}
-                      lang={lang}
-                      onQuickRestart={effectiveRunEnded ? handleQuickRestartInGame : undefined}
-                      quickRestartLabel={t.quickRestart}
-                      runEndedControls={endScreenBtn}
-                      onResult={handleGameResult}
-                    />
+                <div
+                  className={`result-slot ${
+                    lastTurnFeedback ? (lastTurnFeedback.hit ? 'hit' : 'miss') : ''
+                  }`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {lastTurnFeedback ? (
+                    <div>
+                      <strong>{lastTurnFeedback.hit ? t.hitLabel : t.missLabel}</strong>
+                      <span style={{ marginLeft: 10, opacity: 0.92 }}>
+                        {t.tipLabel}: {lastTurnFeedback.predictionLabel} | {t.resultLabel}:{' '}
+                        {lastTurnFeedback.outcomeLabel}
+                      </span>
+                    </div>
+                  ) : (
+                    <span>{t.readyPrompt}</span>
                   )}
-                  {activeGame === 'dice' && (
-                    <DiceGame
-                      disabled={effectiveRunEnded}
-                      currentProbability={effectiveProb}
-                      reducedMotion={reducedMotion}
-                      diceSkin={profile.cosmetics.diceSkin}
-                      unlocks={getDiceUnlockState(profile.unlockedIds)}
-                      lang={lang}
-                      onQuickRestart={effectiveRunEnded ? handleQuickRestartInGame : undefined}
-                      quickRestartLabel={t.quickRestart}
-                      runEndedControls={endScreenBtn}
-                      onResult={handleGameResult}
-                    />
-                  )}
-                  {activeGame === 'card' && (
-                    <CardGame
-                      disabled={effectiveRunEnded}
-                      currentProbability={effectiveProb}
-                      reducedMotion={reducedMotion}
-                      cardBack={profile.cosmetics.cardBack}
-                      unlocks={getCardUnlockState(profile.unlockedIds)}
-                      lang={lang}
-                      onQuickRestart={effectiveRunEnded ? handleQuickRestartInGame : undefined}
-                      quickRestartLabel={t.quickRestart}
-                      runEndedControls={endScreenBtn}
-                      onResult={handleGameResult}
-                    />
-                  )}
-                </section>
+                </div>
 
-                <ProbabilityBar
-                  probability={effectiveProb}
-                  history={history}
-                  lang={lang}
-                  hitCountOverride={isIdle ? idleState.currentHits : undefined}
-                />
-              </div>
+                {activeGame === 'coin' && (
+                  <CoinGame
+                    disabled={runEnded}
+                    currentProbability={probability}
+                    reducedMotion={reducedMotion}
+                    coinSkin={profile.cosmetics.coinSkin}
+                    unlocks={getCoinUnlockState(profile.unlockedIds)}
+                    lang={lang}
+                    onQuickRestart={runEnded ? handleQuickRestartInGame : undefined}
+                    quickRestartLabel={t.quickRestart}
+                    runEndedControls={endScreenBtn}
+                    onResult={handleGameResult}
+                  />
+                )}
+                {activeGame === 'dice' && (
+                  <DiceGame
+                    disabled={runEnded}
+                    currentProbability={probability}
+                    reducedMotion={reducedMotion}
+                    diceSkin={profile.cosmetics.diceSkin}
+                    unlocks={getDiceUnlockState(profile.unlockedIds)}
+                    lang={lang}
+                    onQuickRestart={runEnded ? handleQuickRestartInGame : undefined}
+                    quickRestartLabel={t.quickRestart}
+                    runEndedControls={endScreenBtn}
+                    onResult={handleGameResult}
+                  />
+                )}
+                {activeGame === 'card' && (
+                  <CardGame
+                    disabled={runEnded}
+                    currentProbability={probability}
+                    reducedMotion={reducedMotion}
+                    cardBack={profile.cosmetics.cardBack}
+                    unlocks={getCardUnlockState(profile.unlockedIds)}
+                    lang={lang}
+                    onQuickRestart={runEnded ? handleQuickRestartInGame : undefined}
+                    quickRestartLabel={t.quickRestart}
+                    runEndedControls={endScreenBtn}
+                    onResult={handleGameResult}
+                  />
+                )}
+              </section>
 
-              {isIdle && (
-                <IdlePanel
-                  state={idleState}
-                  equippedCharm={idleCharm}
-                  unlockedCharms={unlockedCharms}
-                  lang={lang}
-                  onBuyUpgrade={handleBuyIdleUpgrade}
-                  onToggleBot={handleToggleIdleBot}
-                  onSetBotStrategy={handleSetIdleBotStrategy}
-                  onSelectCharm={setIdleCharm}
-                  onPrestige={handleIdlePrestige}
-                  onOpenHelp={() => setActiveMechanicPopupId('welcome_idle')}
-                />
-              )}
+              <ProbabilityBar probability={probability} history={history} lang={lang} />
             </div>
           )
         })()}

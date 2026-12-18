@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { calculateRunRate, formatCompact, formatPercent } from '../game/engine'
 import type { Lang } from '../game/i18n'
 import {
+  getAutoRestartDelaySec,
   getBotIntervalSec,
   getCharmBonus,
+  getKarmaMultiplier,
   getPrestigeCoresAvailable,
   getPrestigeMultiplier,
   getRateMultiplier,
@@ -41,6 +43,7 @@ interface InspectorInfo {
 
 const CATEGORY_LABELS: Record<IdleUpgradeDef['category'], { de: string; en: string }> = {
   core: { de: 'Kern-Ökonomie', en: 'Core Economy' },
+  unlock: { de: 'Tisch-Freischaltung', en: 'Table Unlock' },
   automation: { de: 'Automation', en: 'Automation' },
   strategy: { de: 'Strategie & Schutz', en: 'Strategy & Defense' },
 }
@@ -79,8 +82,8 @@ const CHARM_NAMES: Record<CharmId, { de: string; en: string; bonusDe: string; bo
   'rabbit-foot': {
     de: 'Hasenpfote',
     en: 'Rabbit Foot',
-    bonusDe: '+25 % Prestige-Kerne, +10 % Tempo & Rate',
-    bonusEn: '+25% Prestige cores, +10% Speed & Rate',
+    bonusDe: '+25 % Ascent-Kerne, +10 % Tempo & Rate',
+    bonusEn: '+25% Ascent cores, +10% Speed & Rate',
   },
 }
 
@@ -109,14 +112,14 @@ const STRATEGY_INFO: Record<
   greedy: {
     de: 'Risiko',
     en: 'Greedy',
-    descDe: '5 %–12,5 % Trefferchance (3–4,32 bit/Zug). Maximale Rate, braucht Schild.',
-    descEn: '5%–12.5% hit chance (3–4.32 bit/move). Max Rate, best with Shield.',
+    descDe: '5 %–12,5 % Trefferchance (3–4,32 bit/Zug). Maximale Rate & Jackpots.',
+    descEn: '5%–12.5% hit chance (3–4.32 bit/move). Max Rate & jackpots.',
   },
   'rate-tuner': {
     de: 'Rate-Tuner',
     en: 'Rate-Tuner',
-    descDe: 'Wechselt automatisch auf Risiko, sobald Schild oder Rate-Surge aktiv ist.',
-    descEn: 'Automatically switches to Greedy whenever Shield or Rate Surge is active.',
+    descDe: 'Wechselt automatisch auf Risiko, sobald Rate-Surge aktiv ist.',
+    descEn: 'Automatically switches to Greedy whenever Rate Surge is active.',
   },
 }
 
@@ -137,26 +140,24 @@ export function IdlePanel({
   const [hoveredInfo, setHoveredInfo] = useState<InspectorInfo | null>(null)
   const [justBoughtId, setJustBoughtId] = useState<string | null>(null)
 
-  const hasAnyAutomation =
-    state.upgrades.autoRestart > 0 ||
-    state.upgrades.coinBot > 0 ||
-    state.upgrades.diceBot > 0 ||
-    state.upgrades.cardBot > 0
+  const hasAnyBot =
+    state.upgrades.coinBot > 0 || state.upgrades.diceBot > 0 || state.upgrades.cardBot > 0
   const hasStrategyTab =
-    hasAnyAutomation || unlockedCharms.length > 1 || state.upgrades.rateTuner > 0
+    hasAnyBot || unlockedCharms.length > 1 || state.upgrades.rateTuner > 0
   const prestigeAvailable = getPrestigeCoresAvailable(state, equippedCharm)
   const hasPrestigeTab =
     state.paradoxCores > 0 ||
     state.upgrades.cardBot > 0 ||
     state.totalShardsThisPrestige >= 2500
 
-  const rateInfo = calculateRunRate(state.currentProbability, state.currentHits)
+  const rateInfo = calculateRunRate(state.manual.probability, state.manual.hits)
   const rateMult = getRateMultiplier(
     rateInfo.bitsPerMove,
     equippedCharm,
     state.upgrades.rateTuner,
     state.rateSurgeActiveLeft > 0,
   )
+  const karmaMult = getKarmaMultiplier(state)
   const prestigeMult = getPrestigeMultiplier(state.paradoxCores)
 
   const unlockedUpgrades = IDLE_UPGRADES.filter((u) => isUpgradeUnlocked(state, u))
@@ -184,18 +185,16 @@ export function IdlePanel({
     category: isEn ? 'Inspector' : 'Erklärung',
     title: isEn ? 'Hover any element' : 'Über ein Element fahren',
     body: isEn
-      ? 'Move your cursor over any upgrade, bot, strategy, or stat to see its category, effect, and next unlock.'
-      : 'Fahre mit der Maus über ein Upgrade, einen Bot, eine Strategie oder einen Wert, um Kategorie, genaue Wirkung und Tipps zu sehen.',
+      ? 'Hover over any upgrade, bot, strategy, or stat to inspect its category, exact effect, and next milestone.'
+      : 'Fahre über ein Upgrade, einen Bot, eine Strategie oder einen Wert, um Kategorie, genaue Wirkung und nächste Stufe zu sehen.',
   }
 
   const activeInspector = hoveredInfo ?? defaultInspector
 
   return (
-    <aside className="panel panel-compact idle-panel" aria-label={isEn ? 'Idle Progression' : 'Idle-Fortschritt'}>
+    <aside className="px-card idle-panel" aria-label={isEn ? 'Idle Shop' : 'Idle-Shop'}>
       <div className="stack-row" style={{ justifyContent: 'space-between' }}>
-        <div className="field-label" style={{ marginBottom: 0 }}>
-          {isEn ? 'Idle Command Center' : 'Idle-Steuerung'}
-        </div>
+        <div className="px-section-title">{isEn ? 'Upgrade Shop' : 'Upgrade-Shop'}</div>
         {onOpenHelp && (
           <button
             type="button"
@@ -238,9 +237,9 @@ export function IdlePanel({
               category: isEn ? 'Parallel Metric' : 'Parallel-Wert',
               title: isEn ? 'Risk Rate Multiplier' : 'Risiko-Rate-Multiplikator',
               body: isEn
-                ? 'Measures average risk per move (bit/move). Higher risk boosts your Shard multiplier; 100% bets drop it.'
-                : 'Misst das durchschnittliche Risiko pro Zug (bit/Zug). Höheres Risiko erhöht deinen Shard-Multiplikator; 100 %-Wetten senken ihn.',
-              meta: `${rateInfo.bitsPerMove.toFixed(2)} bit/${isEn ? 'move' : 'Zug'}`,
+                ? 'Higher bit/move boosts your Shard multiplier. 100% bets drop it toward 1.00×.'
+                : 'Höhere bit/Zug erhöhen deinen Shard-Multiplikator. 100 %-Wetten senken ihn Richtung 1,00×.',
+              meta: `${rateInfo.bitsPerMove.toFixed(2)} bit/${isEn ? 'move' : 'Zug'} · Karma ${karmaMult.toFixed(2)}×`,
             })
           }
           onMouseLeave={() => setHoveredInfo(null)}
@@ -263,7 +262,7 @@ export function IdlePanel({
             className="idle-stat-box"
             onMouseEnter={() =>
               setHoveredInfo({
-                category: state.upgrades.missShield > 0 ? (isEn ? 'Defense' : 'Schutz') : 'Prestige',
+                category: state.upgrades.missShield > 0 ? (isEn ? 'Defense' : 'Schutz') : 'Ascent',
                 title:
                   state.upgrades.missShield > 0
                     ? isEn
@@ -273,11 +272,11 @@ export function IdlePanel({
                 body:
                   state.upgrades.missShield > 0
                     ? isEn
-                      ? 'Absorbs 1 miss without resetting your run probability, then recharges.'
-                      : 'Fängt 1× einen Miss ab, ohne deine Run-Wahrscheinlichkeit zurückzusetzen, und lädt dann neu.'
+                      ? 'Protects your manual table streak from 1 miss, then recharges.'
+                      : 'Schützt deine manuelle Tisch-Serie vor 1 Miss und lädt dann neu.'
                     : isEn
-                      ? 'Permanent +35% Shard multiplier per core across Prestige resets.'
-                      : 'Permanenter +35 %-Shard-Multiplikator pro Kern über Prestige-Resets hinweg.',
+                      ? 'Permanent +35% Shard multiplier per core across Ascents.'
+                      : 'Permanenter +35 %-Shard-Multiplikator pro Kern über Ascents hinweg.',
               })
             }
             onMouseLeave={() => setHoveredInfo(null)}
@@ -295,7 +294,7 @@ export function IdlePanel({
                 : `${state.paradoxCores}`}
             </div>
             <div className="idle-stat-sub mono">
-              {state.paradoxCores > 0 ? `${prestigeMult.toFixed(2)}× Prestige` : '1× / Run'}
+              {state.paradoxCores > 0 ? `${prestigeMult.toFixed(2)}× Ascent` : 'Tisch-Schutz'}
             </div>
           </div>
         )}
@@ -310,8 +309,8 @@ export function IdlePanel({
               category: isEn ? 'Rate Automation' : 'Rate-Automatismus',
               title: 'Rate-Surge',
               body: isEn
-                ? 'Charges whenever your run Risk Rate is ≥ 1.8 bit/move. At 100%, grants a timed Shard multiplier!'
-                : 'Lädt sich bei einer Risiko-Rate ≥ 1,8 bit/Zug auf. Bei 100 % gibt es einen starken Zeit-Multiplikator!',
+                ? 'Charges whenever Risk Rate is ≥ 1.8 bit/move. At 100%, boosts all tables and machines!'
+                : 'Lädt sich ab ≥ 1,8 bit/Zug auf. Bei 100 % gibt es einen fetten Multiplikator für Tisch & Maschinen!',
             })
           }
           onMouseLeave={() => setHoveredInfo(null)}
@@ -323,8 +322,8 @@ export function IdlePanel({
                   ? 'RATE SURGE ACTIVE'
                   : 'RATE-SURGE AKTIV'
                 : isEn
-                  ? 'Rate Surge Charge (≥1.8 bit/move)'
-                  : 'Rate-Surge Ladung (≥1,8 bit/Zug)'}
+                  ? 'Rate Surge (≥1.8 bit/move)'
+                  : 'Rate-Surge (≥1,8 bit/Zug)'}
             </span>
             <span className="mono">
               {state.rateSurgeActiveLeft > 0
@@ -337,9 +336,7 @@ export function IdlePanel({
               className="idle-progress-fill"
               style={{
                 width: `${
-                  state.rateSurgeActiveLeft > 0
-                    ? 100
-                    : Math.round(state.rateSurgeCharge * 100)
+                  state.rateSurgeActiveLeft > 0 ? 100 : Math.round(state.rateSurgeCharge * 100)
                 }%`,
               }}
             />
@@ -348,7 +345,7 @@ export function IdlePanel({
       )}
 
       {/* Scalable Tabs */}
-      {(hasAnyAutomation || hasStrategyTab || hasPrestigeTab) && (
+      {(hasAnyBot || hasStrategyTab || hasPrestigeTab) && (
         <div className="segmented idle-tabs" role="tablist">
           <button
             type="button"
@@ -359,7 +356,7 @@ export function IdlePanel({
           >
             Upgrades
           </button>
-          {hasAnyAutomation && (
+          {hasAnyBot && (
             <button
               type="button"
               role="tab"
@@ -389,7 +386,7 @@ export function IdlePanel({
               className={`segmented-btn ${tab === 'prestige' ? 'active' : ''}`}
               onClick={() => setTab('prestige')}
             >
-              Prestige
+              Ascent
             </button>
           )}
         </div>
@@ -404,19 +401,25 @@ export function IdlePanel({
               const cost = getUpgradeCost(def, level)
               const maxed = level >= def.maxLevel
               const canAfford = !maxed && state.shards >= cost
-              const catLabel = isEn ? CATEGORY_LABELS[def.category].en : CATEGORY_LABELS[def.category].de
+              const catLabel = isEn
+                ? CATEGORY_LABELS[def.category].en
+                : CATEGORY_LABELS[def.category].de
+              const extraMeta =
+                def.id === 'restartSpeed'
+                  ? ` · ${isEn ? 'Delay' : 'Verzögerung'}: ${getAutoRestartDelaySec(level).toFixed(2)}s`
+                  : ''
               return (
                 <div
                   key={def.id}
                   className={`idle-upgrade-item ${justBoughtId === def.id ? 'idle-unlock-pop' : ''}`}
                   onMouseEnter={() =>
                     setHoveredInfo({
-                      category: catLabel,
+                      category: `${catLabel} · ${isEn ? 'Stage' : 'Stufe'} ${def.stage}`,
                       title: isEn ? def.nameEn : def.nameDe,
                       body: isEn ? def.detailEn : def.detailDe,
                       meta: maxed
-                        ? 'MAX'
-                        : `${isEn ? 'Level' : 'Stufe'} ${level}/${def.maxLevel} · ${isEn ? 'Next' : 'Nächste'}: ${formatCompact(cost, lang)} Shards`,
+                        ? `MAX${extraMeta}`
+                        : `${isEn ? 'Lv.' : 'Stufe'} ${level}/${def.maxLevel} · ${formatCompact(cost, lang)} Shards${extraMeta}`,
                     })
                   }
                   onMouseLeave={() => setHoveredInfo(null)}
@@ -447,7 +450,7 @@ export function IdlePanel({
                 className="idle-upgrade-item idle-upgrade-locked"
                 onMouseEnter={() =>
                   setHoveredInfo({
-                    category: `${isEn ? 'Locked' : 'Nächstes Ziel'} · ${isEn ? CATEGORY_LABELS[nextLockedUpgrade.category].en : CATEGORY_LABELS[nextLockedUpgrade.category].de}`,
+                    category: `${isEn ? 'Next Goal' : 'Nächstes Ziel'} · ${isEn ? 'Stage' : 'Stufe'} ${nextLockedUpgrade.stage}`,
                     title: isEn ? nextLockedUpgrade.nameEn : nextLockedUpgrade.nameDe,
                     body: isEn ? nextLockedUpgrade.detailEn : nextLockedUpgrade.detailDe,
                     meta: `${isEn ? 'Requires' : 'Benötigt'}: ${formatReqLabel(nextLockedUpgrade)}`,
@@ -505,10 +508,7 @@ export function IdlePanel({
                             className={`history-chip ${bot.lastHit ? 'hit' : 'miss'}`}
                             style={{ padding: '2px 7px', fontSize: 11 }}
                           >
-                            {bot.lastOutcome}
-                            {bot.lastShards && bot.lastShards > 0
-                              ? ` (+${formatCompact(bot.lastShards, lang)})`
-                              : ''}
+                            {bot.lastFace} · {bot.lastOutcome}
                           </span>
                         )}
                       </div>
@@ -592,8 +592,8 @@ export function IdlePanel({
                   {isEn ? 'Best Rate' : 'Beste Rate'}: {state.bestIdleRate.toFixed(2)} bit/Zug
                 </p>
                 <p className="idle-upgrade-desc mono">
-                  {isEn ? 'Active Charm Factor' : 'Charm-Faktor'}:{' '}
-                  {getCharmBonus(equippedCharm).shardMult.toFixed(2)}× Shards
+                  Karma: {karmaMult.toFixed(2)}× · Charm:{' '}
+                  {getCharmBonus(equippedCharm).shardMult.toFixed(2)}×
                 </p>
               </div>
             </div>
@@ -606,23 +606,25 @@ export function IdlePanel({
               className="idle-bot-card"
               onMouseEnter={() =>
                 setHoveredInfo({
-                  category: 'Prestige',
-                  title: 'Paradox Reset',
+                  category: 'Ascent',
+                  title: 'Paradox Ascent',
                   body: isEn
-                    ? 'Resets current Shards and Upgrades, but keeps Paradox Cores (+35% permanent Shards each) and Achievements.'
-                    : 'Setzt aktuelle Shards und Upgrades zurück, behält aber Paradox-Kerne (+35 % permanente Shards pro Kern) und Erfolge.',
+                    ? 'Resets Shards & normal upgrades, but keeps Paradox Cores (+35% permanent Shards each), Achievements, and your Trophy Shelf!'
+                    : 'Setzt Shards & normale Upgrades zurück, behält aber Paradox-Kerne (+35 % permanente Shards je Kern), Erfolge und dein Ruhmregal!',
                 })
               }
               onMouseLeave={() => setHoveredInfo(null)}
             >
               <div className="idle-upgrade-title">
-                <span>Paradox Reset (Prestige)</span>
-                <span className="mono idle-lvl-badge">{state.paradoxCores} Cores</span>
+                <span>Paradox Ascent</span>
+                <span className="mono idle-lvl-badge">
+                  {state.paradoxCores} Cores · #{state.ascentsCount}
+                </span>
               </div>
               <p className="idle-upgrade-desc">
                 {isEn
-                  ? `Reset current shards & upgrades to gain +${prestigeAvailable} Paradox Cores (+35% permanent Shard gain each).`
-                  : `Setzt aktuelle Shards & Upgrades zurück für +${prestigeAvailable} Paradox-Kerne (je +35 % permanenter Shard-Ertrag).`}
+                  ? `Ascend now for +${prestigeAvailable} Paradox Cores (+35% permanent Shard gain each).`
+                  : `Steige jetzt auf für +${prestigeAvailable} Paradox-Kerne (je +35 % permanenter Shard-Ertrag).`}
               </p>
               <button
                 type="button"
@@ -631,7 +633,7 @@ export function IdlePanel({
                 onClick={onPrestige}
               >
                 {prestigeAvailable > 0
-                  ? `${isEn ? 'Prestige for' : 'Prestige für'} +${prestigeAvailable} Cores`
+                  ? `${isEn ? 'Ascend for' : 'Ascend für'} +${prestigeAvailable} Cores`
                   : isEn
                     ? 'Need 2.5K Shards'
                     : 'Ab 2,5K Shards'}

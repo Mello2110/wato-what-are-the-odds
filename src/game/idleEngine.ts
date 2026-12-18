@@ -1,20 +1,24 @@
 import { calculateRunRate } from './engine'
-import type { CharmId, GameId } from './types'
+import type { CharmId, CoinSide, DiceSides, GameId } from './types'
 
 export type BotStrategy = 'safe' | 'balanced' | 'greedy' | 'rate-tuner'
+export type IdleEra = 'kitchen' | 'velvet' | 'gold' | 'cosmic'
 
 export type IdleUpgradeId =
   | 'shardAmp'
   | 'consolation'
   | 'autoRestart'
   | 'restartSpeed'
+  | 'karmaBoost'
+  | 'unlockDice'
+  | 'coinBot'
   | 'missShield'
   | 'streakMomentum'
-  | 'coinBot'
+  | 'unlockCard'
   | 'diceBot'
-  | 'cardBot'
   | 'rateTuner'
   | 'critChance'
+  | 'cardBot'
   | 'offlineCap'
 
 export interface UpgradeRequirement {
@@ -24,7 +28,8 @@ export interface UpgradeRequirement {
 
 export interface IdleUpgradeDef {
   id: IdleUpgradeId
-  category: 'core' | 'automation' | 'strategy'
+  stage: 0 | 1 | 2 | 3
+  category: 'core' | 'unlock' | 'automation' | 'strategy'
   maxLevel: number
   baseCost: number
   costScale: number
@@ -38,43 +43,48 @@ export interface IdleUpgradeDef {
 }
 
 export const IDLE_UPGRADES: IdleUpgradeDef[] = [
+  // STUFE 0: Broke Omi (Manuelle Basis)
   {
     id: 'shardAmp',
+    stage: 0,
     category: 'core',
     maxLevel: 50,
-    baseCost: 10,
-    costScale: 1.55,
+    baseCost: 8,
+    costScale: 1.5,
     requires: [],
     nameDe: 'Shard-Verstärker',
     nameEn: 'Shard Amplifier',
     descDe: '+25 % Odds-Shards pro überwundenem Bit Risiko.',
     descEn: '+25% Odds Shards per bit of risk overcome.',
     detailDe:
-      'Multipliziert alle verdienten Odds-Shards aus Treffern und Streaks. Wichtigste Basis für schnelleren Fortschritt.',
+      'Erhöht die Basis-Auszahlung jedes gewonnenen Wurfs. 100 %-Wetten geben weiterhin 0 Shards.',
     detailEn:
-      'Multiplies all Odds Shards earned from hits and streaks. Core foundation for faster progression.',
+      'Boosts base payout of every winning move. 100% bets still yield 0 Shards.',
   },
   {
     id: 'consolation',
+    stage: 0,
     category: 'core',
     maxLevel: 6,
-    baseCost: 25,
-    costScale: 2.1,
+    baseCost: 20,
+    costScale: 2.0,
     requires: [{ id: 'shardAmp', minLevel: 1 }],
     nameDe: 'Trost-Entropie',
     nameEn: 'Consolation Entropy',
     descDe: 'Fehlversuche geben +10 % der Streak-Shards pro Stufe.',
-    descEn: 'Missed runs still grant +10% of streak shards per level.',
+    descEn: 'Missed runs grant +10% of streak shards per level.',
     detailDe:
-      'Verhindert Frust bei einem Miss: Ein Teil der im Run gesammelten Streak-Shards wird beim Run-Ende zusätzlich gutgeschrieben.',
+      'Auch wenn ein Run platzt, behält Omi einen Anteil der aufgebauten Serie – jeder Versuch bringt dich voran.',
     detailEn:
-      'Softens misses: grants an extra percentage of your run’s streak shards whenever a run ends.',
+      'Even when a run busts, Omi salvages a share of the streak—every attempt pushes you forward.',
   },
+  // STUFE 1: Kleines Glück (Flow, Karma & Würfel)
   {
     id: 'autoRestart',
+    stage: 1,
     category: 'automation',
     maxLevel: 1,
-    baseCost: 45,
+    baseCost: 40,
     costScale: 1,
     requires: [
       { id: 'shardAmp', minLevel: 2 },
@@ -82,162 +92,460 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     ],
     nameDe: 'Auto-Restart',
     nameEn: 'Auto-Restart',
-    descDe: 'Breakpoint: Startet nach einem Miss automatisch neu (2,0s).',
-    descEn: 'Breakpoint: Automatically restarts after a miss (2.0s).',
+    descDe: 'Startet deinen Tisch nach einem Miss automatisch neu (2,0s).',
+    descEn: 'Automatically resets your table after a miss (2.0s).',
     detailDe:
-      'Der erste große Wendepunkt: Nach einem Fehlversuch läuft ein kurzer Timer (2,0s) ab und startet automatisch den nächsten Run.',
+      'Kein nerviges Klicken mehr nach jedem Miss: Nach einem kurzen Countdown ist der Tisch direkt wieder wurfbereit.',
     detailEn:
-      'The first major breakpoint: after a miss, a short timer (2.0s) counts down and automatically starts the next run.',
+      'No more tedious clicking after misses: a short countdown resets your table automatically.',
   },
   {
     id: 'restartSpeed',
+    stage: 1,
     category: 'automation',
     maxLevel: 10,
-    baseCost: 60,
+    baseCost: 55,
     costScale: 1.65,
     requires: [{ id: 'autoRestart', minLevel: 1 }],
     nameDe: 'Turbo-Restart',
     nameEn: 'Turbo Restart',
-    descDe: 'Beschleunigt den Auto-Restart (von 2,0s bis auf 0,1s).',
-    descEn: 'Accelerates Auto-Restart delay (from 2.0s down to 0.1s).',
+    descDe: 'Verkürzt Auto-Restart von 2,0s schrittweise bis auf 0,1s.',
+    descEn: 'Cuts Auto-Restart delay from 2.0s down to 0.1s.',
     detailDe:
-      'Verkürzt die Wartezeit zwischen Miss und Neustart um ~28 % pro Stufe – essenziell für schnellen Bot-Durchsatz.',
+      'Skaliert den Auto-Restart-Prozess um ~28 % pro Stufe – sorgt für extrem flüssiges Klicken.',
     detailEn:
-      'Cuts the delay between miss and restart by ~28% per level—essential for high bot throughput.',
+      'Accelerates the Auto-Restart cycle by ~28% per level for ultra-snappy play.',
   },
   {
+    id: 'karmaBoost',
+    stage: 1,
+    category: 'core',
+    maxLevel: 10,
+    baseCost: 65,
+    costScale: 1.85,
+    requires: [{ id: 'autoRestart', minLevel: 1 }],
+    nameDe: 'Omis Kaffeekränzchen',
+    nameEn: "Omi's Tea Circle",
+    descDe: 'Jede freigeschaltete Errungenschaft gibt +4 % Shards pro Stufe.',
+    descEn: 'Each unlocked achievement grants +4% Shards per level.',
+    detailDe:
+      'Wandelt Omis gesammelte Erfolge (Karma) in einen globalen Produktions-Multiplikator um – wie Milch in Cookie Clicker!',
+    detailEn:
+      "Converts Omi's unlocked achievements (Karma) into a global production multiplier!",
+  },
+  {
+    id: 'unlockDice',
+    stage: 1,
+    category: 'unlock',
+    maxLevel: 1,
+    baseCost: 90,
+    costScale: 1,
+    requires: [{ id: 'autoRestart', minLevel: 1 }],
+    nameDe: 'Würfel-Tisch freischalten',
+    nameEn: 'Unlock Dice Table',
+    descDe: 'Schaltet W4/W6/W20 am manuellen Tisch frei (hohe Risiko-Rate!).',
+    descEn: 'Unlocks d4/d6/d20 on your manual table (high Risk Rate!).',
+    detailDe:
+      'Mit dem Würfel kannst du deutlich höhere bit/Zug-Raten (bis 4,32 bit auf W20) erzielen und deinen Rate-Multiplikator sprengen.',
+    detailEn:
+      'Dice allow much higher bit/move rates (up to 4.32 bits on d20), supercharging your Rate Multiplier.',
+  },
+  // STUFE 2: Breakpoint – Maschinen-Rack & Schutz
+  {
     id: 'coinBot',
+    stage: 2,
     category: 'automation',
     maxLevel: 20,
-    baseCost: 75,
-    costScale: 1.75,
-    requires: [{ id: 'autoRestart', minLevel: 1 }],
+    baseCost: 130,
+    costScale: 1.72,
+    requires: [{ id: 'unlockDice', minLevel: 1 }],
     nameDe: 'Münz-Automat',
     nameEn: 'Coin Automaton',
-    descDe: 'Wirft automatisch Münzen im Hintergrund (Tempo pro Stufe).',
-    descEn: 'Automatically flips coins in the background (speed per level).',
+    descDe: 'Schaltet Maschine #1 im Rack ein (läuft völlig unabhängig!).',
+    descEn: 'Powers on Machine #1 in the Rack (runs completely independently!).',
     detailDe:
-      'Läuft parallel zu deinem aktiven Spiel. Im Tab „Bots“ kannst du ihn ein-/ausschalten und seine Risiko-Taktik wählen.',
+      'Dein erster Hintergrund-Automat mit eigenem Pixel-Display im Maschinen-Rack. Blockiert niemals deinen manuellen Spieltisch!',
     detailEn:
-      'Runs in parallel with your active table. Toggle it and choose its risk strategy in the Bots tab.',
+      'Your first background automaton with its own pixel display in the Machine Rack. Never blocks your manual table!',
   },
   {
     id: 'missShield',
+    stage: 2,
     category: 'strategy',
     maxLevel: 10,
-    baseCost: 140,
+    baseCost: 220,
     costScale: 1.9,
     requires: [{ id: 'coinBot', minLevel: 2 }],
     nameDe: 'Fehltritt-Schild',
     nameEn: 'Miss Shield',
-    descDe: 'Fängt 1× einen Miss ab (höhere Stufe = kürzerer Cooldown).',
-    descEn: 'Absorbs 1 miss (higher level = shorter cooldown).',
+    descDe: 'Fängt 1× einen Miss am Haupttisch ab (Cooldown sinkt pro Stufe).',
+    descEn: 'Absorbs 1 miss on your main table (shorter cooldown per level).',
     detailDe:
-      'Rettet deine aktuelle Run-Wahrscheinlichkeit bei einem Fehlversuch. Macht risikoreiche Bot-Strategien (Greedy) erst richtig stark.',
+      'Schützt deine laufende Wahrscheinlichkeits-Serie auf dem Haupttisch vor einem einzelnen Fehlversuch.',
     detailEn:
-      'Saves your cumulative probability when a miss occurs. Unlocks the true power of Greedy bot strategies.',
+      'Protects your active manual probability streak against a single miss.',
   },
   {
     id: 'streakMomentum',
+    stage: 2,
     category: 'core',
     maxLevel: 10,
-    baseCost: 180,
+    baseCost: 260,
     costScale: 1.85,
     requires: [{ id: 'coinBot', minLevel: 2 }],
     nameDe: 'Streak-Resonanz',
     nameEn: 'Streak Resonance',
-    descDe: '+6 % Extra-Shards pro Treffer in deiner aktiven Serie.',
-    descEn: '+6% extra Shards per hit in your active streak.',
+    descDe: '+6 % Extra-Shards pro Treffer in einer aktiven Serie.',
+    descEn: '+6% extra Shards per hit in an active streak.',
     detailDe:
-      'Skaliert lange Gewinnserien extrem stark nach oben. Harmoniert perfekt mit Fehltritt-Schild und sicherer Bot-Taktik.',
+      'Belohnt lange Gewinnserien am Tisch und in den Automaten exponentiell stärker.',
     detailEn:
-      'Scales long winning streaks dramatically. Synergizes with Miss Shield and Safe/Balanced bots.',
+      'Rewards long winning streaks on both the table and automatons.',
   },
   {
+    id: 'unlockCard',
+    stage: 2,
+    category: 'unlock',
+    maxLevel: 1,
+    baseCost: 420,
+    costScale: 1,
+    requires: [{ id: 'coinBot', minLevel: 2 }],
+    nameDe: 'Karten-Tisch freischalten',
+    nameEn: 'Unlock Card Table',
+    descDe: 'Schaltet das 52-Karten-Deck am Haupttisch frei (bis 1:52!).',
+    descEn: 'Unlocks the 52-card deck on your main table (up to 1:52!).',
+    detailDe:
+      'Höchstes Einzelzug-Risiko im Spiel (5,70 bit für eine exakte Karte) – ideal für Jackpot-Streaks.',
+    detailEn:
+      'Highest single-move risk in the game (5.70 bits for an exact card)—ideal for jackpot streaks.',
+  },
+  // STUFE 3: Parallel-Betrieb & Rate-Tuner
+  {
     id: 'diceBot',
+    stage: 3,
     category: 'automation',
     maxLevel: 20,
-    baseCost: 320,
-    costScale: 1.8,
+    baseCost: 580,
+    costScale: 1.78,
     requires: [
       { id: 'coinBot', minLevel: 3 },
       { id: 'missShield', minLevel: 1 },
     ],
     nameDe: 'Würfel-Automat',
     nameEn: 'Dice Automaton',
-    descDe: 'Würfelt parallel im Hintergrund mit wählbarer Risiko-Strategie.',
-    descEn: 'Rolls dice in parallel with selectable risk strategy.',
+    descDe: 'Schaltet Maschine #2 im Rack ein – würfelt parallel im Hintergrund.',
+    descEn: 'Powers on Machine #2 in the Rack—rolls dice in parallel.',
     detailDe:
-      'Zweiter paralleler Generator. Mit Strategie „Balance“ (W6 exakt = 2,58 bit) oder „Risiko“ (W20 exakt = 4,32 bit) treibt er die Risiko-Rate hoch.',
+      'Zweite eigenständige Maschine im Rack mit konfigurierbarer Risiko-Taktik (Sicher / Balance / Risiko).',
     detailEn:
-      'Second parallel generator. On Balanced (d6 exact = 2.58 bit) or Greedy (d20 exact = 4.32 bit) it pushes your Risk Rate sky-high.',
+      'Second independent machine in the Rack with configurable risk tactics.',
   },
   {
     id: 'rateTuner',
+    stage: 3,
     category: 'strategy',
     maxLevel: 10,
-    baseCost: 650,
+    baseCost: 950,
     costScale: 2.0,
     requires: [{ id: 'diceBot', minLevel: 2 }],
     nameDe: 'Rate-Tuner',
     nameEn: 'Rate Tuner',
-    descDe: 'Parallel-Automatismus: Steuert Risiko-Rate & zündet Rate-Surge.',
-    descEn: 'Parallel automation: tunes Risk Rate & triggers Rate Surge.',
+    descDe: 'Parallel-Automatismus: Lädt Rate-Surge bei ≥ 1,8 bit/Zug auf.',
+    descEn: 'Parallel automation: charges Rate Surge at ≥ 1.8 bit/move.',
     detailDe:
-      'Schaltet die Bot-Taktik „Rate-Tuner“ frei und lädt bei ≥ 1,8 bit/Zug die Rate-Surge-Leiste auf – bei 100 % gibt es einen starken Zeit-Multiplikator!',
+      'Schaltet die Bot-Strategie „Rate-Tuner“ frei und zündet bei voller Ladung einen starken Zeit-Multiplikator für alle Maschinen.',
     detailEn:
-      'Unlocks the Rate-Tuner bot strategy and charges Rate Surge at ≥ 1.8 bit/move for a powerful timed shard multiplier!',
+      'Unlocks the Rate-Tuner bot strategy and triggers a strong timed multiplier for all machines.',
   },
   {
     id: 'critChance',
+    stage: 3,
     category: 'strategy',
     maxLevel: 10,
-    baseCost: 750,
+    baseCost: 1100,
     costScale: 1.95,
     requires: [{ id: 'diceBot', minLevel: 2 }],
     nameDe: 'Kritischer Treffer',
     nameEn: 'Critical Hit',
-    descDe: '+3 % Chance pro Stufe auf doppelte Shards & 2× Surge-Ladung.',
+    descDe: '+3 % Chance pro Stufe auf 2× Shards & 2× Surge-Ladung.',
     descEn: '+3% chance per level for 2× Shards & 2× Surge charge.',
     detailDe:
-      'Jeder Treffer hat eine Chance auf einen kritischen Durchbruch (2× Shards und doppelte Rate-Surge-Ladung).',
+      'Jeder manuelle oder automatische Treffer kann kritisch einschlagen und den Ertrag verdoppeln.',
     detailEn:
-      'Every hit has a chance for a critical breakthrough (2× Shards and double Rate Surge charge).',
+      'Every manual or bot hit can critically strike for double Shards and double Surge charge.',
   },
   {
     id: 'cardBot',
+    stage: 3,
     category: 'automation',
     maxLevel: 20,
-    baseCost: 1200,
+    baseCost: 1800,
     costScale: 1.85,
     requires: [
+      { id: 'unlockCard', minLevel: 1 },
       { id: 'diceBot', minLevel: 3 },
       { id: 'rateTuner', minLevel: 1 },
     ],
     nameDe: 'Karten-Automat',
     nameEn: 'Card Automaton',
-    descDe: 'Zieht parallel Karten im Hintergrund – höchstes Risiko-Potenzial.',
-    descEn: 'Draws cards in parallel – highest risk-reward potential.',
+    descDe: 'Schaltet Maschine #3 im Rack ein – höchstes Risiko-Potenzial.',
+    descEn: 'Powers on Machine #3 in the Rack—highest risk-reward potential.',
     detailDe:
-      'Dritter paralleler Generator. Ideal für späte Kombinationen aus Schild, Rate-Tuner und Prestige.',
+      'Komplettiert dein 3-Maschinen-Rack und schaltet den Weg zum ersten Ascension-Reset frei.',
     detailEn:
-      'Third parallel generator. Ideal for late-game synergies with Shield, Rate Tuner, and Prestige.',
+      'Completes your 3-machine Rack and opens the path toward your first Ascension.',
   },
   {
     id: 'offlineCap',
+    stage: 3,
     category: 'strategy',
     maxLevel: 5,
-    baseCost: 500,
+    baseCost: 850,
     costScale: 2.2,
     requires: [{ id: 'rateTuner', minLevel: 1 }],
-    nameDe: 'Offline-Resonanz',
-    nameEn: 'Offline Resonance',
-    descDe: '+10 % Offline-Ertragseffizienz pro Stufe (Basis 50 % bis 100 %).',
-    descEn: '+10% offline earnings efficiency per level (base 50% up to 100%).',
+    nameDe: 'Offline-Tresor',
+    nameEn: 'Offline Vault',
+    descDe: '+10 % Offline-Effizienz pro Stufe (Basis 50 % bis 100 %).',
+    descEn: '+10% offline efficiency per level (base 50% up to 100%).',
     detailDe:
-      'Erhöht den Anteil der Shards, den deine Automaten weiterproduzieren, während der Tab geschlossen ist (bis zu 8 Stunden).',
+      'Deine Maschinen im Rack produzieren bis zu 8 Stunden weiter, während der Tab geschlossen ist.',
     detailEn:
-      'Increases the share of shards your automatons keep generating while the tab is closed (up to 8 hours).',
+      'Your Rack machines keep running for up to 8 hours while the tab is closed.',
+  },
+]
+
+export interface BucketListItem {
+  id: string
+  era: IdleEra
+  costShards: number
+  trophyId?: TrophyId
+  titleDe: string
+  titleEn: string
+  quoteDe: string
+  quoteEn: string
+}
+
+export const BUCKET_LIST_ITEMS: BucketListItem[] = [
+  {
+    id: 'croissant',
+    era: 'kitchen',
+    costShards: 25,
+    trophyId: 'croissant',
+    titleDe: 'Warmes Butter-Croissant',
+    titleEn: 'Warm Butter Croissant',
+    quoteDe: '„Endlich mal kein trockenes Knäckebrot zum Tee!“',
+    quoteEn: '"Finally no more dry crackers with my tea!"',
+  },
+  {
+    id: 'gold_tooth',
+    era: 'kitchen',
+    costShards: 120,
+    titleDe: 'Glänzender Goldzahn',
+    titleEn: 'Shiny Gold Tooth',
+    quoteDe: '„Wenn ich lache, blendet es die Nachbarn.“',
+    quoteEn: '"My smile now blinds the neighbors."',
+  },
+  {
+    id: 'first_class',
+    era: 'velvet',
+    costShards: 450,
+    trophyId: 'ticket',
+    titleDe: '1.-Klasse-Bahnticket',
+    titleEn: 'First-Class Train Ticket',
+    quoteDe: '„Sekt im Speisewagen – und ich bleibe sitzen!“',
+    quoteEn: '"Champagne in the dining car—and I am not moving!"',
+  },
+  {
+    id: 'cruise',
+    era: 'velvet',
+    costShards: 1600,
+    titleDe: 'Mittelmeer-Kreuzfahrt',
+    titleEn: 'Mediterranean Cruise',
+    quoteDe: '„Der Kapitän spielt jetzt mit mir Würfel.“',
+    quoteEn: '"Even the captain is rolling dice with me now."',
+  },
+  {
+    id: 'penthouse',
+    era: 'gold',
+    costShards: 6000,
+    trophyId: 'dollar',
+    titleDe: 'Penthouse über den Wolken',
+    titleEn: 'Skyline Penthouse',
+    quoteDe: '„Das Finanzamt hat angeklopft – ich hab einfach das Haus gekauft.“',
+    quoteEn: '"The tax office knocked—so I bought the whole building."',
+  },
+  {
+    id: 'private_jet',
+    era: 'gold',
+    costShards: 25000,
+    trophyId: 'camera',
+    titleDe: 'Privatjet „Erna One“',
+    titleEn: 'Private Jet "Erna One"',
+    quoteDe: '„Paparazzi überall! Egal, wir fliegen zum Bäcker nach Paris.“',
+    quoteEn: '"Paparazzi everywhere! Whatever, we are flying to Paris for bread."',
+  },
+  {
+    id: 'monaco',
+    era: 'gold',
+    costShards: 120000,
+    trophyId: 'crown',
+    titleDe: 'Monaco komplett kaufen',
+    titleEn: 'Buy All of Monaco',
+    quoteDe: '„Ein kleines Vorgärtchen mit eigenem Casino.“',
+    quoteEn: '"A cozy little front yard with its own casino."',
+  },
+  {
+    id: 'earth',
+    era: 'cosmic',
+    costShards: 1000000,
+    trophyId: 'crystal',
+    titleDe: 'Die komplette Erde',
+    titleEn: 'Planet Earth',
+    quoteDe: '„Jetzt gehört mir sogar die Statistik-Behörde!“',
+    quoteEn: '"Now I even own the Department of Statistics!"',
+  },
+]
+
+export type TrophyId = 'croissant' | 'ticket' | 'coin_gold' | 'dollar' | 'camera' | 'crown' | 'crystal'
+
+export interface TrophyDef {
+  id: TrophyId
+  nameDe: string
+  nameEn: string
+  descDe: string
+  descEn: string
+}
+
+export const TROPHY_DEFS: Record<TrophyId, TrophyDef> = {
+  croissant: {
+    id: 'croissant',
+    nameDe: 'Goldenes Croissant',
+    nameEn: 'Golden Croissant',
+    descDe: 'Omis allererster Luxus-Meilenstein auf der Bucket List.',
+    descEn: "Omi's very first luxury milestone on the Bucket List.",
+  },
+  ticket: {
+    id: 'ticket',
+    nameDe: '1.-Klasse-Stempel',
+    nameEn: 'First-Class Stamp',
+    descDe: 'Eintritt in Ära 2 („Kleines Glück“) – der Samt-Tisch ist eröffnet!',
+    descEn: 'Entered Era 2 ("Small Fortune")—the Velvet Table is open!',
+  },
+  coin_gold: {
+    id: 'coin_gold',
+    nameDe: 'Glücks-Taler',
+    nameEn: 'Lucky Sovereign',
+    descDe: 'Erreicht durch eine 4er-Serie (≤ 1:16) am manuellen Tisch.',
+    descEn: 'Earned by reaching a 4-hit streak (≤ 1:16) on the manual table.',
+  },
+  dollar: {
+    id: 'dollar',
+    nameDe: 'Finanzamt-Siegel ($)',
+    nameEn: 'Tax Office Seal ($)',
+    descDe: 'Trophäe aus der ersten Begegnung mit dem Finanzamt.',
+    descEn: 'Trophy taken from your first encounter with the Tax Office.',
+  },
+  camera: {
+    id: 'camera',
+    nameDe: 'Paparazzi-Kamera',
+    nameEn: 'Paparazzi Camera',
+    descDe: 'Konfisziert beim Einstieg in den Privatjet „Erna One“.',
+    descEn: 'Confiscated while boarding Private Jet "Erna One".',
+  },
+  crown: {
+    id: 'crown',
+    nameDe: 'Monaco-Krone',
+    nameEn: 'Monaco Crown',
+    descDe: 'Omi regiert jetzt ihr eigenes Fürstentum.',
+    descEn: 'Omi now rules her own principality.',
+  },
+  crystal: {
+    id: 'crystal',
+    nameDe: 'Paradox-Kristall',
+    nameEn: 'Paradox Crystal',
+    descDe: 'Kosmische Trophäe – die Realität beugt sich Omis Glück.',
+    descEn: "Cosmic trophy—reality bends to Omi's luck.",
+  },
+}
+
+export interface IdleAchievementDef {
+  id: string
+  titleDe: string
+  titleEn: string
+  descDe: string
+  descEn: string
+}
+
+export const IDLE_ACHIEVEMENTS: IdleAchievementDef[] = [
+  {
+    id: 'first_hit',
+    titleDe: 'Erstes Kleingeld',
+    titleEn: 'First Spare Change',
+    descDe: 'Lande deinen ersten Treffer im Idle-Modus.',
+    descEn: 'Land your first hit in Idle Mode.',
+  },
+  {
+    id: 'wake_and_bake',
+    titleDe: 'Rentner-Frühstück',
+    titleEn: "Pensioner's Breakfast",
+    descDe: 'Kaufe dein allererstes Upgrade.',
+    descEn: 'Buy your very first upgrade.',
+  },
+  {
+    id: 'omi_miscount',
+    titleDe: 'Omi verzählt sich',
+    titleEn: 'Omi Miscounted',
+    descDe: 'Löse eine 100 %-Wette aus und kassiere stolze 0 Shards.',
+    descEn: 'Place a 100% bet and collect a proud 0 Shards.',
+  },
+  {
+    id: 'croissant_done',
+    titleDe: 'Knuspriger Start',
+    titleEn: 'Crispy Start',
+    descDe: 'Hake das Warme Croissant auf Omis Bucket List ab.',
+    descEn: 'Check off the Warm Croissant on Omi’s Bucket List.',
+  },
+  {
+    id: 'streak_4',
+    titleDe: 'Heißes Händchen',
+    titleEn: 'Hot Hand',
+    descDe: 'Erreiche 4 Treffer in Folge am manuellen Tisch.',
+    descEn: 'Reach a 4-hit streak on the manual table.',
+  },
+  {
+    id: 'high_rate_2',
+    titleDe: 'Mut zur Lücke',
+    titleEn: 'Bold Odds',
+    descDe: 'Halte eine Risiko-Rate von ≥ 2,0 bit/Zug über mindestens 3 Treffer.',
+    descEn: 'Hold a Risk Rate of ≥ 2.0 bit/move across at least 3 hits.',
+  },
+  {
+    id: 'dice_unlocked',
+    titleDe: 'Würfel-Fieber',
+    titleEn: 'Dice Fever',
+    descDe: 'Schalte den Würfel-Tisch im Idle-Modus frei.',
+    descEn: 'Unlock the Dice Table in Idle Mode.',
+  },
+  {
+    id: 'first_machine',
+    titleDe: 'Die Maschine schnurrt',
+    titleEn: 'Machine Online',
+    descDe: 'Schalte deinen ersten Hintergrund-Automaten im Rack ein.',
+    descEn: 'Power on your first background automaton in the Rack.',
+  },
+  {
+    id: 'shards_1k',
+    titleDe: 'Tausender-Omi',
+    titleEn: 'Grand Grandma',
+    descDe: 'Sammle insgesamt 1.000 Odds-Shards.',
+    descEn: 'Earn 1,000 total Odds Shards.',
+  },
+  {
+    id: 'first_ascent',
+    titleDe: 'Zurück auf Los (mit Stil)',
+    titleEn: 'Back to Start (in Style)',
+    descDe: 'Führe deinen ersten Paradox-Ascent durch.',
+    descEn: 'Perform your first Paradox Ascent.',
   },
 ]
 
@@ -256,92 +564,101 @@ export interface MechanicPopupDef {
 export const MECHANIC_POPUPS: Record<string, MechanicPopupDef> = {
   welcome_idle: {
     id: 'welcome_idle',
-    titleDe: 'Willkommen im Idle-Modus',
-    titleEn: 'Welcome to Idle Mode',
-    badgeDe: 'Neuer Modus',
-    badgeEn: 'New Mode',
+    titleDe: 'Omi Erna sprengt die Statistik!',
+    titleEn: 'Omi Erna Breaks the Odds!',
+    badgeDe: 'Stufe 0 · Broke Omi',
+    badgeEn: 'Stage 0 · Broke Omi',
     bodyDe:
-      'Du startest genau wie im Classic-Modus mit manuellem Spiel. Jeder Treffer erzeugt jetzt Odds-Shards – je riskanter dein Tipp (bit/Zug), desto höher die Belohnung. 100 %-Wetten bringen 0 Shards und senken deine Risiko-Rate!',
+      'Omi Erna war ihr ganzes Leben lang pleite – jetzt will sie ihre Bucket List abarbeiten! Du startest ganz klassisch mit der Münze. Jeder Treffer bringt Odds-Shards (je riskanter, desto mehr). 100 %-Wetten geben 0 Shards und senken deine Risiko-Rate!',
     bodyEn:
-      'You start just like Classic mode with manual play. Every hit now generates Odds Shards—the riskier your bet (bit/move), the bigger the reward. 100% bets yield 0 Shards and dilute your Risk Rate!',
-    tipDe: 'Tipp: Kaufe zuerst „Shard-Verstärker“, um die nächsten Mechaniken freizuschalten.',
-    tipEn: 'Tip: Buy "Shard Amplifier" first to unlock the next mechanics.',
+      'Omi Erna has been broke her whole life—now she wants to conquer her Bucket List! Start with the Coin. Every hit earns Odds Shards (higher risk = more Shards). 100% bets yield 0 Shards and dilute your Risk Rate!',
+    tipDe: 'Starte mit ein paar Münzwürfen und kaufe rechts „Shard-Verstärker“.',
+    tipEn: 'Flip the coin a few times and buy "Shard Amplifier" on the right.',
   },
   autoRestart: {
     id: 'autoRestart',
-    titleDe: 'Breakpoint: Auto-Restart aktiv!',
-    titleEn: 'Breakpoint: Auto-Restart Active!',
-    badgeDe: 'Mechanik freigeschaltet',
-    badgeEn: 'Mechanic Unlocked',
+    titleDe: 'Stufe 1: Auto-Restart aktiv!',
+    titleEn: 'Stage 1: Auto-Restart Active!',
+    badgeDe: 'Stufe 1 · Kleines Glück',
+    badgeEn: 'Stage 1 · Small Fortune',
     bodyDe:
-      'Ab sofort startet ein Run nach einem Miss automatisch neu. Damit ist der Weg frei für deinen ersten Hintergrund-Automaten!',
+      'Nach einem Miss läuft jetzt ein 2,0s-Countdown und dein Tisch startet automatisch neu. Mit „Turbo-Restart“ beschleunigst du das bis auf 0,1s – und der Würfel-Tisch ist jetzt freischaltbar!',
     bodyEn:
-      'From now on, runs automatically restart after a miss. This clears the path for your first background automaton!',
-    tipDe: 'Nächstes Ziel: Schalte den „Münz-Automat“ frei.',
-    tipEn: 'Next goal: Unlock the "Coin Automaton".',
+      'After a miss, a 2.0s countdown now resets your table automatically. Upgrade "Turbo Restart" down to 0.1s—and the Dice Table is now ready to unlock!',
+    tipDe: 'Schalte den Würfel-Tisch frei, um viel höhere bit/Zug-Raten zu erzielen.',
+    tipEn: 'Unlock the Dice Table to reach much higher bit/move rates.',
   },
   coinBot: {
     id: 'coinBot',
-    titleDe: 'Erster Automat läuft!',
-    titleEn: 'First Automaton Running!',
-    badgeDe: 'Automation',
-    badgeEn: 'Automation',
+    titleDe: 'Stufe 2: Das Maschinen-Rack erwacht!',
+    titleEn: 'Stage 2: The Machine Rack Awakens!',
+    badgeDe: 'Breakpoint · Automation',
+    badgeEn: 'Breakpoint · Automation',
     bodyDe:
-      'Dein Münz-Automat arbeitet jetzt selbstständig im Hintergrund – auch während du Würfel oder Karten spielst. Im Tab „Bots“ siehst du seine Live-Ergebnisse und kannst seine Taktik wählen.',
+      'Dein Münz-Automat läuft jetzt in einem eigenen Pixel-Art-Display unter deinem Tisch! Dein manueller Spieltisch bleibt zu 100 % frei – kein Bot sperrt dich mehr.',
     bodyEn:
-      'Your Coin Automaton now runs independently in the background—even while you play Dice or Cards. Check the "Bots" tab for live results and strategy controls.',
-    tipDe: 'Bringe den Münz-Automaten auf Lv. 2, um das Fehltritt-Schild freizuschalten.',
-    tipEn: 'Level up Coin Automaton to Lv. 2 to unlock the Miss Shield.',
-  },
-  missShield: {
-    id: 'missShield',
-    titleDe: 'Fehltritt-Schild einsatzbereit!',
-    titleEn: 'Miss Shield Ready!',
-    badgeDe: 'Strategie & Schutz',
-    badgeEn: 'Strategy & Defense',
-    bodyDe:
-      'Das Schild fängt automatisch einen Miss ab, ohne dass deine kumulierte Wahrscheinlichkeit zurückgesetzt wird. Danach lädt es sich über seinen Cooldown wieder auf.',
-    bodyEn:
-      'The Shield automatically absorbs a miss without resetting your cumulative probability, then recharges over its cooldown.',
-    tipDe: 'Mit aktivem Schild lohnen sich riskantere Bot-Strategien („Balance“ / „Risiko“).',
-    tipEn: 'With an active Shield, riskier bot strategies ("Balanced" / "Greedy") pay off much more.',
+      'Your Coin Automaton now runs in its own pixel-art display beneath your table! Your manual table stays 100% free—no bot ever blocks you.',
+    tipDe: 'Bringe den Münz-Automaten auf Lv. 2 für Fehltritt-Schild & Streak-Resonanz.',
+    tipEn: 'Level Coin Automaton to Lv. 2 for Miss Shield & Streak Resonance.',
   },
   rateTuner: {
     id: 'rateTuner',
-    titleDe: 'Parallel-Automatismus: Rate-Tuner!',
-    titleEn: 'Parallel Automation: Rate Tuner!',
-    badgeDe: 'Rate-System',
-    badgeEn: 'Rate System',
+    titleDe: 'Stufe 3: Rate-Tuner & Rate-Surge!',
+    titleEn: 'Stage 3: Rate Tuner & Rate Surge!',
+    badgeDe: 'Parallel-Automatismus',
+    badgeEn: 'Parallel Automation',
     bodyDe:
-      'Der Rate-Tuner beobachtet deine Risiko-Rate (bit/Zug). Ab 1,8 bit/Zug lädt sich die Rate-Surge-Leiste auf und aktiviert einen starken Shard-Multiplikator. Bots können jetzt auf „Rate-Tuner“ gestellt werden!',
+      'Sobald deine Risiko-Rate bei ≥ 1,8 bit/Zug liegt, lädt sich die Rate-Surge-Leiste auf und gibt allen Maschinen einen fetten Zeit-Multiplikator!',
     bodyEn:
-      'The Rate Tuner monitors your Risk Rate (bit/move). At ≥ 1.8 bit/move it charges Rate Surge for a strong shard multiplier. Bots can now use the "Rate-Tuner" strategy!',
-    tipDe: 'Achte darauf, keine 100 %-Wetten einzustreuen, damit deine Rate hoch bleibt.',
-    tipEn: 'Avoid 100% bets so your Risk Rate stays high.',
+      'Whenever your Risk Rate is ≥ 1.8 bit/move, Rate Surge charges up and boosts all machines with a huge timed multiplier!',
+    tipDe: 'Stelle deine Bots im Tab „Bots“ auf „Rate-Tuner“ für automatische Optimierung.',
+    tipEn: 'Set your bots to "Rate-Tuner" in the Bots tab for automatic optimization.',
   },
   prestige: {
     id: 'prestige',
-    titleDe: 'Paradox Reset (Prestige) verfügbar!',
-    titleEn: 'Paradox Reset (Prestige) Available!',
-    badgeDe: 'Late-Game',
-    badgeEn: 'Late-Game',
+    titleDe: 'Ascension bereit: Omi dreht die Zeit zurück!',
+    titleEn: 'Ascension Ready: Omi Rewinds Time!',
+    badgeDe: 'Ascent-Mode',
+    badgeEn: 'Ascent Mode',
     bodyDe:
-      'Ab 2.500 Shards in einem Zyklus kannst du einen Paradox Reset auslösen. Du startest mit frischen Upgrades, behältst aber Paradox-Kerne für einen permanenten +35 %-Multiplikator pro Kern.',
+      'Du kannst jetzt einen Paradox-Ascent auslösen! Deine Shards und normalen Upgrades starten neu, aber du behältst Paradox-Kerne (+35 %/Kern), Errungenschaften und dein Ruhmregal.',
     bodyEn:
-      'From 2,500 Shards in a cycle you can trigger a Paradox Reset. Upgrades reset, but you keep Paradox Cores for a permanent +35% multiplier per core.',
-    tipDe: 'Im Tab „Prestige“ siehst du, wie viele Kerne du beim nächsten Reset erhältst.',
-    tipEn: 'Check the "Prestige" tab to see how many cores your next reset grants.',
+      'You can now trigger a Paradox Ascent! Shards and normal upgrades reset, but you keep Paradox Cores (+35%/core), Achievements, and your Trophy Shelf.',
+    tipDe: 'Prüfe im Tab „Ascent“, wie viele Paradox-Kerne du beim Reset erhältst.',
+    tipEn: 'Check the "Ascent" tab to see how many Paradox Cores you earn.',
   },
 }
 
-export interface BotConfig {
+export interface ManualRunState {
+  probability: number
+  hits: number
+  streakShards: number
+  runEnded: boolean
+  autoRestartTimerLeft: number
+  lastCalc: {
+    baseBits: number
+    rateMult: number
+    streakMult: number
+    totalShards: number
+    crit: boolean
+    shielded: boolean
+    hit: boolean
+    label: string
+  } | null
+}
+
+export interface BotMachineState {
   enabled: boolean
   strategy: BotStrategy
   timerSec: number
-  lastOutcome?: string
-  lastHit?: boolean
-  lastShards?: number
-  totalRuns?: number
+  currentProbability: number
+  currentHits: number
+  lastOutcome: string
+  lastFace: string
+  lastHit: boolean
+  lastShards: number
+  lastPulseAt: number
+  totalRuns: number
 }
 
 export interface IdleState {
@@ -349,25 +666,40 @@ export interface IdleState {
   totalShardsThisPrestige: number
   lifetimeShards: number
   paradoxCores: number
+  ascentsCount: number
   runsCompleted: number
   totalHits: number
-  currentProbability: number
-  currentHits: number
-  currentStreakShards: number
-  runEnded: boolean
-  autoRestartTimerLeft: number
   bestIdleProbability: number | null
   bestIdleRate: number
+  manual: ManualRunState
   upgrades: Record<IdleUpgradeId, number>
-  bots: Record<GameId, BotConfig>
+  bots: Record<GameId, BotMachineState>
+  checkedBucketIds: string[]
+  unlockedTrophies: TrophyId[]
+  unlockedAchievements: string[]
   shieldReady: boolean
   shieldCooldownLeft: number
-  lastShieldSaveAt: number
-  rateSurgeCharge: number // 0..1
-  rateSurgeActiveLeft: number // seconds
+  rateSurgeCharge: number
+  rateSurgeActiveLeft: number
   shardsPerSecond: number
   lastTickAt: number
   seenPopups: string[]
+}
+
+function createBotMachine(strategy: BotStrategy): BotMachineState {
+  return {
+    enabled: true,
+    strategy,
+    timerSec: 0,
+    currentProbability: 1,
+    currentHits: 0,
+    lastOutcome: '',
+    lastFace: '',
+    lastHit: true,
+    lastShards: 0,
+    lastPulseAt: 0,
+    totalRuns: 0,
+  }
 }
 
 export function createInitialIdleState(nowMs = Date.now()): IdleState {
@@ -376,43 +708,70 @@ export function createInitialIdleState(nowMs = Date.now()): IdleState {
     totalShardsThisPrestige: 0,
     lifetimeShards: 0,
     paradoxCores: 0,
+    ascentsCount: 0,
     runsCompleted: 0,
     totalHits: 0,
-    currentProbability: 1,
-    currentHits: 0,
-    currentStreakShards: 0,
-    runEnded: false,
-    autoRestartTimerLeft: 0,
     bestIdleProbability: null,
     bestIdleRate: 0,
+    manual: {
+      probability: 1,
+      hits: 0,
+      streakShards: 0,
+      runEnded: false,
+      autoRestartTimerLeft: 0,
+      lastCalc: null,
+    },
     upgrades: {
       shardAmp: 0,
       consolation: 0,
       autoRestart: 0,
       restartSpeed: 0,
+      karmaBoost: 0,
+      unlockDice: 0,
+      coinBot: 0,
       missShield: 0,
       streakMomentum: 0,
-      coinBot: 0,
+      unlockCard: 0,
       diceBot: 0,
-      cardBot: 0,
       rateTuner: 0,
       critChance: 0,
+      cardBot: 0,
       offlineCap: 0,
     },
     bots: {
-      coin: { enabled: true, strategy: 'safe', timerSec: 0, totalRuns: 0 },
-      dice: { enabled: true, strategy: 'balanced', timerSec: 0, totalRuns: 0 },
-      card: { enabled: true, strategy: 'balanced', timerSec: 0, totalRuns: 0 },
+      coin: createBotMachine('safe'),
+      dice: createBotMachine('balanced'),
+      card: createBotMachine('balanced'),
     },
+    checkedBucketIds: [],
+    unlockedTrophies: [],
+    unlockedAchievements: [],
     shieldReady: false,
     shieldCooldownLeft: 0,
-    lastShieldSaveAt: 0,
     rateSurgeCharge: 0,
     rateSurgeActiveLeft: 0,
     shardsPerSecond: 0,
     lastTickAt: nowMs,
     seenPopups: [],
   }
+}
+
+export function getCurrentEra(state: IdleState): IdleEra {
+  if (state.ascentsCount >= 2 || state.checkedBucketIds.includes('earth')) return 'cosmic'
+  if (
+    state.ascentsCount >= 1 ||
+    state.checkedBucketIds.includes('penthouse') ||
+    state.checkedBucketIds.includes('private_jet')
+  ) {
+    return 'gold'
+  }
+  if (
+    state.checkedBucketIds.includes('first_class') ||
+    state.upgrades.coinBot > 0
+  ) {
+    return 'velvet'
+  }
+  return 'kitchen'
 }
 
 export function isUpgradeUnlocked(state: IdleState, def: IdleUpgradeDef): boolean {
@@ -423,6 +782,10 @@ export function isUpgradeUnlocked(state: IdleState, def: IdleUpgradeDef): boolea
 export function getUpgradeCost(def: IdleUpgradeDef, currentLevel: number): number {
   if (currentLevel >= def.maxLevel) return Infinity
   return Math.floor(def.baseCost * Math.pow(def.costScale, currentLevel))
+}
+
+export function getAutoRestartDelaySec(restartSpeedLevel: number): number {
+  return Math.max(0.1, 2.0 * Math.pow(0.72, restartSpeedLevel))
 }
 
 export function getCharmBonus(charm: CharmId): {
@@ -448,38 +811,36 @@ export function getCharmBonus(charm: CharmId): {
   }
 }
 
+export function getKarmaMultiplier(state: IdleState): number {
+  if (state.upgrades.karmaBoost <= 0) return 1
+  return 1 + state.unlockedAchievements.length * 0.04 * state.upgrades.karmaBoost
+}
+
 export function getBotIntervalSec(game: GameId, level: number, charm: CharmId): number {
   if (level <= 0) return Infinity
-  const base = game === 'coin' ? 2.2 : game === 'dice' ? 3.0 : 3.8
+  const base = game === 'coin' ? 2.0 : game === 'dice' ? 2.8 : 3.5
   const speedBonus = getCharmBonus(charm).speedMult
-  return Math.max(0.08, base / (Math.pow(1.22, level - 1) * speedBonus))
+  return Math.max(0.1, base / (Math.pow(1.22, level - 1) * speedBonus))
 }
 
 export function getStrategyStepProbability(
   game: GameId,
   strategy: BotStrategy,
-  shieldReady: boolean,
   rateSurgeActive: boolean,
 ): number {
-  const effectiveStrategy =
-    strategy === 'rate-tuner'
-      ? shieldReady || rateSurgeActive
-        ? 'greedy'
-        : 'balanced'
-      : strategy
-
+  const effective = strategy === 'rate-tuner' ? (rateSurgeActive ? 'greedy' : 'balanced') : strategy
   if (game === 'coin') {
-    if (effectiveStrategy === 'safe') return 0.5
-    if (effectiveStrategy === 'balanced') return 0.25
+    if (effective === 'safe') return 0.5
+    if (effective === 'balanced') return 0.25
     return 0.125
   }
   if (game === 'dice') {
-    if (effectiveStrategy === 'safe') return 0.5
-    if (effectiveStrategy === 'balanced') return 1 / 6
+    if (effective === 'safe') return 0.5
+    if (effective === 'balanced') return 1 / 6
     return 0.05
   }
-  if (effectiveStrategy === 'safe') return 0.5
-  if (effectiveStrategy === 'balanced') return 0.25
+  if (effective === 'safe') return 0.5
+  if (effective === 'balanced') return 0.25
   return 1 / 13
 }
 
@@ -491,7 +852,7 @@ export function getRateMultiplier(
 ): number {
   if (bitsPerMove <= 0.01) return 1
   const charmRate = getCharmBonus(charm).rateMult
-  const baseRateBonus = 1 + Math.min(3.5, bitsPerMove * 0.22) * charmRate
+  const baseRateBonus = 1 + Math.min(3.5, bitsPerMove * 0.24) * charmRate
   const surgeBonus = surgeActive ? 1.5 + rateTunerLevel * 0.15 : 1
   return baseRateBonus * surgeBonus
 }
@@ -506,125 +867,188 @@ export function getPrestigeMultiplier(paradoxCores: number): number {
   return 1 + paradoxCores * 0.35
 }
 
-export function getAutoRestartDelaySec(restartSpeedLevel: number): number {
-  return Math.max(0.1, 2.0 * Math.pow(0.72, restartSpeedLevel))
-}
-
 function getShieldCooldownSec(level: number, charm: CharmId): number {
   if (level <= 0) return Infinity
-  return Math.max(4, (24 - level * 1.8) * getCharmBonus(charm).shieldCdMult)
+  return Math.max(4, (22 - level * 1.6) * getCharmBonus(charm).shieldCdMult)
 }
 
-function applySingleStepToState(
-  state: IdleState,
-  stepProbability: number,
-  hit: boolean,
-  charm: CharmId,
-  critRoll = 1,
-): { shardsGained: number; shielded: boolean; crit: boolean } {
-  if (state.runEnded) {
-    return { shardsGained: 0, shielded: false, crit: false }
+function grantAchievement(state: IdleState, id: string) {
+  if (!state.unlockedAchievements.includes(id)) {
+    state.unlockedAchievements.push(id)
   }
+}
 
-  const stepBits = stepProbability >= 1 ? 0 : -Math.log2(Math.max(stepProbability, 1e-12))
+function grantTrophy(state: IdleState, id: TrophyId) {
+  if (!state.unlockedTrophies.includes(id)) {
+    state.unlockedTrophies.push(id)
+  }
+}
 
-  if (hit) {
-    state.currentProbability *= stepProbability
-    state.currentHits += 1
-    state.totalHits += 1
-
-    const critProb = Math.min(0.3, state.upgrades.critChance * 0.03)
-    const isCrit = critRoll < critProb
-
-    const rateInfo = calculateRunRate(state.currentProbability, state.currentHits)
-    if (state.currentHits >= 3 && rateInfo.bitsPerMove > state.bestIdleRate) {
-      state.bestIdleRate = rateInfo.bitsPerMove
-    }
+function evaluateBucketAndAchievements(state: IdleState) {
+  // Check Bucket List milestones automatically when totalShardsThisPrestige reaches threshold
+  for (const item of BUCKET_LIST_ITEMS) {
     if (
-      state.bestIdleProbability === null ||
-      state.currentProbability < state.bestIdleProbability
+      !state.checkedBucketIds.includes(item.id) &&
+      state.totalShardsThisPrestige >= item.costShards
     ) {
-      state.bestIdleProbability = state.currentProbability
+      state.checkedBucketIds.push(item.id)
+      if (item.trophyId) grantTrophy(state, item.trophyId)
+      if (item.id === 'croissant') grantAchievement(state, 'croissant_done')
     }
-
-    if (state.upgrades.rateTuner > 0 && rateInfo.bitsPerMove >= 1.8 && state.rateSurgeActiveLeft <= 0) {
-      const surgeStep = 0.08 * rateInfo.bitsPerMove * (isCrit ? 2 : 1)
-      state.rateSurgeCharge = Math.min(1, state.rateSurgeCharge + surgeStep)
-      if (state.rateSurgeCharge >= 1) {
-        state.rateSurgeCharge = 0
-        state.rateSurgeActiveLeft = 8 + state.upgrades.rateTuner * 0.8
-      }
-    }
-
-    const ampMult = 1 + state.upgrades.shardAmp * 0.25
-    const prestigeMult = getPrestigeMultiplier(state.paradoxCores)
-    const charmShard = getCharmBonus(charm).shardMult
-    const rateMult = getRateMultiplier(
-      rateInfo.bitsPerMove,
-      charm,
-      state.upgrades.rateTuner,
-      state.rateSurgeActiveLeft > 0,
-    )
-    const perHitStreakSlope = 0.12 + state.upgrades.streakMomentum * 0.06
-    const streakBonus = 1 + Math.min(8, state.currentHits * perHitStreakSlope)
-    const critMult = isCrit ? 2 : 1
-
-    const gained = stepBits * 3 * ampMult * prestigeMult * charmShard * rateMult * streakBonus * critMult
-    state.shards += gained
-    state.totalShardsThisPrestige += gained
-    state.lifetimeShards += gained
-    state.currentStreakShards += gained
-    return { shardsGained: gained, shielded: false, crit: isCrit }
   }
-
-  if (state.upgrades.missShield > 0 && state.shieldReady) {
-    state.shieldReady = false
-    state.shieldCooldownLeft = getShieldCooldownSec(state.upgrades.missShield, charm)
-    state.lastShieldSaveAt = Date.now()
-    return { shardsGained: 0, shielded: true, crit: false }
+  if (state.totalHits >= 1) grantAchievement(state, 'first_hit')
+  if (state.manual.hits >= 4) {
+    grantAchievement(state, 'streak_4')
+    grantTrophy(state, 'coin_gold')
   }
-
-  state.runsCompleted += 1
-  const consolationPct = Math.min(0.6, state.upgrades.consolation * 0.1)
-  const consolationShards = state.currentStreakShards * consolationPct
-  if (consolationShards > 0) {
-    state.shards += consolationShards
-    state.totalShardsThisPrestige += consolationShards
-    state.lifetimeShards += consolationShards
-  }
-
-  state.runEnded = true
-  state.autoRestartTimerLeft =
-    state.upgrades.autoRestart > 0 ? getAutoRestartDelaySec(state.upgrades.restartSpeed) : 0
-  return { shardsGained: consolationShards, shielded: false, crit: false }
+  if (state.bestIdleRate >= 2.0) grantAchievement(state, 'high_rate_2')
+  if (state.upgrades.unlockDice > 0) grantAchievement(state, 'dice_unlocked')
+  if (state.upgrades.coinBot > 0) grantAchievement(state, 'first_machine')
+  if (state.lifetimeShards >= 1000) grantAchievement(state, 'shards_1k')
+  if (state.ascentsCount >= 1) grantAchievement(state, 'first_ascent')
 }
 
+/**
+ * Manual player move on the main table — NEVER touched by background bots!
+ */
 export function performManualIdlePlay(
   prev: IdleState,
   stepProbability: number,
   hit: boolean,
   charm: CharmId,
+  outcomeLabel: string,
 ): { nextState: IdleState; shardsGained: number; shielded: boolean; crit: boolean } {
   const next: IdleState = structuredClone(prev)
-  const { shardsGained, shielded, crit } = applySingleStepToState(
-    next,
-    stepProbability,
-    hit,
-    charm,
-    Math.random(),
-  )
+  if (next.manual.runEnded) {
+    return { nextState: next, shardsGained: 0, shielded: false, crit: false }
+  }
+
+  const stepBits = stepProbability >= 1 ? 0 : -Math.log2(Math.max(stepProbability, 1e-12))
+  if (stepProbability >= 1) {
+    grantAchievement(next, 'omi_miscount')
+  }
+
+  if (hit) {
+    next.manual.probability *= stepProbability
+    next.manual.hits += 1
+    next.totalHits += 1
+
+    const critProb = Math.min(0.3, next.upgrades.critChance * 0.03)
+    const isCrit = Math.random() < critProb
+
+    const rateInfo = calculateRunRate(next.manual.probability, next.manual.hits)
+    if (next.manual.hits >= 3 && rateInfo.bitsPerMove > next.bestIdleRate) {
+      next.bestIdleRate = rateInfo.bitsPerMove
+    }
+    if (
+      next.bestIdleProbability === null ||
+      next.manual.probability < next.bestIdleProbability
+    ) {
+      next.bestIdleProbability = next.manual.probability
+    }
+
+    if (next.upgrades.rateTuner > 0 && rateInfo.bitsPerMove >= 1.8 && next.rateSurgeActiveLeft <= 0) {
+      next.rateSurgeCharge = Math.min(
+        1,
+        next.rateSurgeCharge + 0.1 * rateInfo.bitsPerMove * (isCrit ? 2 : 1),
+      )
+      if (next.rateSurgeCharge >= 1) {
+        next.rateSurgeCharge = 0
+        next.rateSurgeActiveLeft = 8 + next.upgrades.rateTuner * 0.8
+      }
+    }
+
+    const ampMult = 1 + next.upgrades.shardAmp * 0.25
+    const prestigeMult = getPrestigeMultiplier(next.paradoxCores)
+    const karmaMult = getKarmaMultiplier(next)
+    const charmShard = getCharmBonus(charm).shardMult
+    const rateMult = getRateMultiplier(
+      rateInfo.bitsPerMove,
+      charm,
+      next.upgrades.rateTuner,
+      next.rateSurgeActiveLeft > 0,
+    )
+    const perHitStreakSlope = 0.14 + next.upgrades.streakMomentum * 0.06
+    const streakMult = 1 + Math.min(8, next.manual.hits * perHitStreakSlope)
+    const critMult = isCrit ? 2 : 1
+
+    const gained =
+      stepBits * 4 * ampMult * prestigeMult * karmaMult * charmShard * rateMult * streakMult * critMult
+    next.shards += gained
+    next.totalShardsThisPrestige += gained
+    next.lifetimeShards += gained
+    next.manual.streakShards += gained
+    next.manual.lastCalc = {
+      baseBits: stepBits,
+      rateMult,
+      streakMult,
+      totalShards: gained,
+      crit: isCrit,
+      shielded: false,
+      hit: true,
+      label: outcomeLabel,
+    }
+    evaluateBucketAndAchievements(next)
+    next.lastTickAt = Date.now()
+    return { nextState: next, shardsGained: gained, shielded: false, crit: isCrit }
+  }
+
+  // Miss on manual table: check Miss Shield
+  if (next.upgrades.missShield > 0 && next.shieldReady) {
+    next.shieldReady = false
+    next.shieldCooldownLeft = getShieldCooldownSec(next.upgrades.missShield, charm)
+    next.manual.lastCalc = {
+      baseBits: 0,
+      rateMult: 1,
+      streakMult: 1,
+      totalShards: 0,
+      crit: false,
+      shielded: true,
+      hit: true,
+      label: outcomeLabel,
+    }
+    next.lastTickAt = Date.now()
+    return { nextState: next, shardsGained: 0, shielded: true, crit: false }
+  }
+
+  next.runsCompleted += 1
+  const consolationPct = Math.min(0.6, next.upgrades.consolation * 0.1)
+  const consolationShards = next.manual.streakShards * consolationPct
+  if (consolationShards > 0) {
+    next.shards += consolationShards
+    next.totalShardsThisPrestige += consolationShards
+    next.lifetimeShards += consolationShards
+  }
+
+  next.manual.runEnded = true
+  next.manual.autoRestartTimerLeft =
+    next.upgrades.autoRestart > 0 ? getAutoRestartDelaySec(next.upgrades.restartSpeed) : 0
+  next.manual.lastCalc = {
+    baseBits: 0,
+    rateMult: 1,
+    streakMult: 1,
+    totalShards: consolationShards,
+    crit: false,
+    shielded: false,
+    hit: false,
+    label: outcomeLabel,
+  }
+  evaluateBucketAndAchievements(next)
   next.lastTickAt = Date.now()
-  return { nextState: next, shardsGained, shielded, crit }
+  return { nextState: next, shardsGained: consolationShards, shielded: false, crit: false }
 }
 
-export function restartIdleRun(prev: IdleState): IdleState {
+export function restartManualIdleRun(prev: IdleState): IdleState {
   return {
     ...prev,
-    currentProbability: 1,
-    currentHits: 0,
-    currentStreakShards: 0,
-    runEnded: false,
-    autoRestartTimerLeft: 0,
+    manual: {
+      probability: 1,
+      hits: 0,
+      streakShards: 0,
+      runEnded: false,
+      autoRestartTimerLeft: 0,
+      lastCalc: null,
+    },
   }
 }
 
@@ -638,17 +1062,16 @@ export function buyIdleUpgrade(prev: IdleState, id: IdleUpgradeId): IdleState {
   const next: IdleState = structuredClone(prev)
   next.shards -= cost
   next.upgrades[id] = level + 1
+  grantAchievement(next, 'wake_and_bake')
 
   if (id === 'missShield' && level === 0) {
     next.shieldReady = true
     next.shieldCooldownLeft = 0
   }
-  if (id === 'autoRestart' && next.runEnded) {
-    next.runEnded = false
-    next.currentProbability = 1
-    next.currentHits = 0
-    next.currentStreakShards = 0
+  if (id === 'autoRestart' && next.manual.runEnded) {
+    next.manual.autoRestartTimerLeft = getAutoRestartDelaySec(next.upgrades.restartSpeed)
   }
+  evaluateBucketAndAchievements(next)
   return next
 }
 
@@ -657,15 +1080,39 @@ export function performPrestige(prev: IdleState, charm: CharmId): IdleState {
   if (cores <= 0) return prev
   const fresh = createInitialIdleState(Date.now())
   fresh.paradoxCores = prev.paradoxCores + cores
+  fresh.ascentsCount = prev.ascentsCount + 1
   fresh.lifetimeShards = prev.lifetimeShards
   fresh.bestIdleProbability = prev.bestIdleProbability
   fresh.bestIdleRate = prev.bestIdleRate
+  fresh.unlockedTrophies = [...prev.unlockedTrophies]
+  fresh.unlockedAchievements = [...prev.unlockedAchievements]
   fresh.seenPopups = [...prev.seenPopups]
+  evaluateBucketAndAchievements(fresh)
   return fresh
+}
+
+function rollVisualFace(game: GameId, hit: boolean, rng: () => number): string {
+  if (game === 'coin') {
+    const side: CoinSide = rng() < 0.5 ? 'Kopf' : 'Zahl'
+    return side
+  }
+  if (game === 'dice') {
+    const val = Math.floor(rng() * 6) + 1
+    return `W6: ${val}`
+  }
+  const suits = ['♥', '♦', '♠', '♣']
+  const ranks = ['A', 'K', 'D', 'B', '10', '9', '7']
+  const s = suits[Math.floor(rng() * suits.length)]
+  const r = ranks[Math.floor(rng() * ranks.length)]
+  return hit ? `${s}${r}` : `${s}${r}`
 }
 
 const MAX_SIM_STEPS_PER_BOT_TICK = 25
 
+/**
+ * Advances ONLY the manual Auto-Restart countdown, cooldowns, and INDEPENDENT background bots.
+ * Background bots NEVER lock or reset next.manual!
+ */
 export function tickIdleState(
   prev: IdleState,
   deltaSeconds: number,
@@ -674,26 +1121,27 @@ export function tickIdleState(
 ): IdleState {
   if (deltaSeconds <= 0) return prev
   const next: IdleState = structuredClone(prev)
+  const nowMs = Date.now()
 
+  // Manual table shield cooldown
   if (next.upgrades.missShield > 0 && !next.shieldReady) {
     next.shieldCooldownLeft = Math.max(0, next.shieldCooldownLeft - deltaSeconds)
-    if (next.shieldCooldownLeft <= 0) {
-      next.shieldReady = true
-    }
+    if (next.shieldCooldownLeft <= 0) next.shieldReady = true
   }
 
+  // Rate Surge timer
   if (next.rateSurgeActiveLeft > 0) {
     next.rateSurgeActiveLeft = Math.max(0, next.rateSurgeActiveLeft - deltaSeconds)
   }
 
-  // Auto-Restart countdown (scaled by restartSpeed)
-  if (next.runEnded && next.upgrades.autoRestart > 0) {
-    next.autoRestartTimerLeft = Math.max(0, next.autoRestartTimerLeft - deltaSeconds)
-    if (next.autoRestartTimerLeft <= 0) {
-      next.runEnded = false
-      next.currentProbability = 1
-      next.currentHits = 0
-      next.currentStreakShards = 0
+  // Manual table Auto-Restart countdown (independent of bots)
+  if (next.manual.runEnded && next.upgrades.autoRestart > 0) {
+    next.manual.autoRestartTimerLeft = Math.max(0, next.manual.autoRestartTimerLeft - deltaSeconds)
+    if (next.manual.autoRestartTimerLeft <= 0) {
+      next.manual.runEnded = false
+      next.manual.probability = 1
+      next.manual.hits = 0
+      next.manual.streakShards = 0
     }
   }
 
@@ -703,6 +1151,13 @@ export function tickIdleState(
     ['dice', 'diceBot'],
     ['card', 'cardBot'],
   ]
+
+  const ampMult = 1 + next.upgrades.shardAmp * 0.25
+  const prestigeMult = getPrestigeMultiplier(next.paradoxCores)
+  const karmaMult = getKarmaMultiplier(next)
+  const charmShard = getCharmBonus(charm).shardMult
+  const critProb = Math.min(0.3, next.upgrades.critChance * 0.03)
+  const perHitStreakSlope = 0.12 + next.upgrades.streakMomentum * 0.06
 
   for (const [game, upgId] of botEntries) {
     const level = next.upgrades[upgId]
@@ -715,64 +1170,71 @@ export function tickIdleState(
     if (stepsDue <= 0) continue
     bot.timerSec -= stepsDue * interval
 
-    const stepProb = getStrategyStepProbability(
-      game,
-      bot.strategy,
-      next.shieldReady,
-      next.rateSurgeActiveLeft > 0,
-    )
+    const stepProb = getStrategyStepProbability(game, bot.strategy, next.rateSurgeActiveLeft > 0)
+    const stepBits = -Math.log2(Math.max(stepProb, 1e-12))
 
     if (stepsDue <= MAX_SIM_STEPS_PER_BOT_TICK) {
       for (let i = 0; i < stepsDue; i++) {
-        if (next.runEnded) {
-          if (next.upgrades.autoRestart > 0 && next.autoRestartTimerLeft <= 0) {
-            next.runEnded = false
-            next.currentProbability = 1
-            next.currentHits = 0
-            next.currentStreakShards = 0
-          } else {
-            break
-          }
-        }
         const hit = rng() < stepProb
-        const { shardsGained, shielded, crit } = applySingleStepToState(
-          next,
-          stepProb,
-          hit,
-          charm,
-          rng(),
-        )
-        tickShards += shardsGained
-        bot.totalRuns = (bot.totalRuns ?? 0) + 1
-        bot.lastHit = hit || shielded
-        bot.lastShards = shardsGained
-        bot.lastOutcome = shielded
-          ? 'Shield!'
-          : hit
-            ? crit
-              ? `CRIT ${Math.round(stepProb * 100)}%`
-              : `${Math.round(stepProb * 100)}% Hit`
-            : 'Miss'
+        bot.totalRuns += 1
+        bot.lastPulseAt = nowMs
+        bot.lastFace = rollVisualFace(game, hit, rng)
+
+        if (hit) {
+          bot.currentProbability *= stepProb
+          bot.currentHits += 1
+          next.totalHits += 1
+          const isCrit = rng() < critProb
+          const botRate = calculateRunRate(bot.currentProbability, bot.currentHits)
+          const rateMult = getRateMultiplier(
+            botRate.bitsPerMove,
+            charm,
+            next.upgrades.rateTuner,
+            next.rateSurgeActiveLeft > 0,
+          )
+          if (next.upgrades.rateTuner > 0 && botRate.bitsPerMove >= 1.8 && next.rateSurgeActiveLeft <= 0) {
+            next.rateSurgeCharge = Math.min(
+              1,
+              next.rateSurgeCharge + 0.06 * botRate.bitsPerMove * (isCrit ? 2 : 1),
+            )
+            if (next.rateSurgeCharge >= 1) {
+              next.rateSurgeCharge = 0
+              next.rateSurgeActiveLeft = 8 + next.upgrades.rateTuner * 0.8
+            }
+          }
+          const streakMult = 1 + Math.min(6, bot.currentHits * perHitStreakSlope)
+          const gained =
+            stepBits * 3 * ampMult * prestigeMult * karmaMult * charmShard * rateMult * streakMult * (isCrit ? 2 : 1)
+          next.shards += gained
+          next.totalShardsThisPrestige += gained
+          next.lifetimeShards += gained
+          tickShards += gained
+          bot.lastHit = true
+          bot.lastShards = gained
+          bot.lastOutcome = isCrit ? 'CRIT!' : `Hit ×${bot.currentHits}`
+        } else {
+          bot.currentProbability = 1
+          bot.currentHits = 0
+          bot.lastHit = false
+          bot.lastShards = 0
+          bot.lastOutcome = 'Miss'
+        }
       }
     } else {
       const expectedHits = stepsDue * stepProb
-      const stepBits = stepProb >= 1 ? 0 : -Math.log2(Math.max(stepProb, 1e-12))
-      const ampMult = 1 + next.upgrades.shardAmp * 0.25
-      const prestigeMult = getPrestigeMultiplier(next.paradoxCores)
-      const charmShard = getCharmBonus(charm).shardMult
       const rateMult = getRateMultiplier(
         stepBits,
         charm,
         next.upgrades.rateTuner,
         next.rateSurgeActiveLeft > 0,
       )
-      const gained = expectedHits * stepBits * 3 * ampMult * prestigeMult * charmShard * rateMult
+      const gained = expectedHits * stepBits * 3 * ampMult * prestigeMult * karmaMult * charmShard * rateMult
       next.shards += gained
       next.totalShardsThisPrestige += gained
       next.lifetimeShards += gained
       next.totalHits += Math.round(expectedHits)
-      next.runsCompleted += Math.max(1, Math.round(stepsDue * (1 - stepProb)))
-      bot.totalRuns = (bot.totalRuns ?? 0) + stepsDue
+      bot.totalRuns += stepsDue
+      bot.lastPulseAt = nowMs
       bot.lastHit = true
       bot.lastShards = gained
       bot.lastOutcome = `Batch ×${stepsDue}`
@@ -780,9 +1242,10 @@ export function tickIdleState(
     }
   }
 
+  evaluateBucketAndAchievements(next)
   const instantRate = tickShards / Math.max(deltaSeconds, 0.05)
   next.shardsPerSecond = next.shardsPerSecond * 0.8 + instantRate * 0.2
-  next.lastTickAt = Date.now()
+  next.lastTickAt = nowMs
   return next
 }
 
@@ -807,4 +1270,11 @@ export function computeOfflineProgress(
     elapsedSec: cappedSec,
     shardsEarned: Math.max(0, nextState.shards - beforeShards),
   }
+}
+
+export function getDiceMaxSidesForIdle(state: IdleState): DiceSides[] {
+  if (state.upgrades.diceBot >= 1 || state.checkedBucketIds.includes('first_class')) {
+    return [4, 6, 20]
+  }
+  return [4, 6]
 }

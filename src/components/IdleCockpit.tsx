@@ -1,0 +1,887 @@
+import { useState } from 'react'
+import {
+  CARD_SUITS,
+  evaluateCardDraw,
+  evaluateCoinSequence,
+  evaluateDiceRoll,
+  formatCompact,
+  formatOdds,
+  formatPercent,
+  getCardPredictionProbability,
+} from '../game/engine'
+import type { Lang } from '../game/i18n'
+import {
+  BUCKET_LIST_ITEMS,
+  getCurrentEra,
+  getDiceMaxSidesForIdle,
+  getKarmaMultiplier,
+  IDLE_ACHIEVEMENTS,
+  TROPHY_DEFS,
+  type BotStrategy,
+  type IdleEra,
+  type IdleState,
+  type IdleUpgradeId,
+  type TrophyId,
+} from '../game/idleEngine'
+import type {
+  CardColor,
+  CardSuit,
+  CharmId,
+  CoinSide,
+  DiceSides,
+  GameId,
+  RunStep,
+} from '../game/types'
+import { GameActionButton } from './GameActionButton'
+import { IdlePanel } from './IdlePanel'
+import {
+  PixelCardSprite,
+  PixelCoinSprite,
+  PixelDiceSprite,
+  PixelOmiPortrait,
+  PixelTrophySprite,
+} from './PixelArt'
+import { ProbabilityBar } from './ProbabilityBar'
+
+interface IdleCockpitProps {
+  state: IdleState
+  equippedCharm: CharmId
+  unlockedCharms: CharmId[]
+  lang: Lang
+  reducedMotion: boolean
+  quickRestartLabel: string
+  onManualPlay: (res: {
+    game: GameId
+    predictionLabel: string
+    outcomeLabel: string
+    stepProbability: number
+    hit: boolean
+  }) => void
+  onManualRestart: () => void
+  onBuyUpgrade: (id: IdleUpgradeId) => void
+  onToggleBot: (game: GameId) => void
+  onSetBotStrategy: (game: GameId, strategy: BotStrategy) => void
+  onSelectCharm: (charm: CharmId) => void
+  onPrestige: () => void
+  onOpenHelp: () => void
+}
+
+const ERA_META: Record<IdleEra, { de: string; en: string; shelfDe: string; shelfEn: string }> = {
+  kitchen: {
+    de: 'Ära 1 · Küchentisch',
+    en: 'Era 1 · Kitchen Table',
+    shelfDe: 'Holz-Ruhmregal',
+    shelfEn: 'Wooden Trophy Shelf',
+  },
+  velvet: {
+    de: 'Ära 2 · Samt-Salon',
+    en: 'Era 2 · Velvet Salon',
+    shelfDe: 'Mahagoni-Vitrine',
+    shelfEn: 'Mahogany Cabinet',
+  },
+  gold: {
+    de: 'Ära 3 · Gold-Tresor',
+    en: 'Era 3 · Gold Vault',
+    shelfDe: 'Goldener Tresor-Schrank',
+    shelfEn: 'Golden Vault Shelf',
+  },
+  cosmic: {
+    de: 'Ära 4 · Kosmos-Labor',
+    en: 'Era 4 · Cosmic Lab',
+    shelfDe: 'Paradox-Schwebekammer',
+    shelfEn: 'Paradox Chamber',
+  },
+}
+
+const ALL_TROPHIES: TrophyId[] = [
+  'croissant',
+  'coin_gold',
+  'ticket',
+  'dollar',
+  'camera',
+  'crown',
+  'crystal',
+]
+
+export function IdleCockpit({
+  state,
+  equippedCharm,
+  unlockedCharms,
+  lang,
+  reducedMotion,
+  quickRestartLabel,
+  onManualPlay,
+  onManualRestart,
+  onBuyUpgrade,
+  onToggleBot,
+  onSetBotStrategy,
+  onSelectCharm,
+  onPrestige,
+  onOpenHelp,
+}: IdleCockpitProps) {
+  const isEn = lang === 'en'
+  const era = getCurrentEra(state)
+  const eraMeta = ERA_META[era]
+
+  const [activeTable, setActiveTable] = useState<GameId>('coin')
+  const [manualHistory, setManualHistory] = useState<RunStep[]>([])
+  const [animating, setAnimating] = useState(false)
+
+  // Coin table state
+  const [coinSides, setCoinSides] = useState<CoinSide[]>(['Kopf'])
+  const [coinCount, setCoinCount] = useState<1 | 2 | 3>(1)
+  const [lastCoinFace, setLastCoinFace] = useState<CoinSide | null>(null)
+
+  // Dice table state
+  const [diceSides, setDiceSides] = useState<DiceSides>(6)
+  const [diceSelected, setDiceSelected] = useState<number[]>([6])
+  const [lastDiceFace, setLastDiceFace] = useState<number | null>(null)
+
+  // Card table state
+  const [cardMode, setCardMode] = useState<'color' | 'suit'>('color')
+  const [cardColors, setCardColors] = useState<CardColor[]>(['Rot'])
+  const [cardSuits, setCardSuits] = useState<CardSuit[]>(['Herz'])
+  const [lastCardVisual, setLastCardVisual] = useState<{ label: string; isRed: boolean }>({
+    label: 'A♥',
+    isRed: true,
+  })
+
+  const [hoveredTrophy, setHoveredTrophy] = useState<TrophyId | null>(null)
+
+  const diceUnlocked = state.upgrades.unlockDice > 0
+  const cardUnlocked = state.upgrades.unlockCard > 0
+  const effectiveTable: GameId =
+    activeTable === 'card' && !cardUnlocked
+      ? diceUnlocked
+        ? 'dice'
+        : 'coin'
+      : activeTable === 'dice' && !diceUnlocked
+        ? 'coin'
+        : activeTable
+
+  const triggerAnim = () => {
+    if (reducedMotion) return
+    setAnimating(true)
+    window.setTimeout(() => setAnimating(false), 260)
+  }
+
+  const handlePlayCoin = () => {
+    if (state.manual.runEnded || coinSides.length === 0) return
+    triggerAnim()
+    const seq = Array.from({ length: coinCount }, () => coinSides)
+    const res = evaluateCoinSequence(seq)
+    setLastCoinFace(res.outcomes[res.outcomes.length - 1] ?? 'Kopf')
+    const step: RunStep = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      game: 'coin',
+      predictionLabel: res.predictionLabel,
+      outcomeLabel: res.outcomeLabel,
+      stepProbability: res.probability,
+      cumulativeProbability: res.hit ? state.manual.probability * res.probability : state.manual.probability,
+      hit: res.hit,
+    }
+    setManualHistory((prev) => (res.hit ? [...prev.slice(-23), step] : [step]))
+    onManualPlay({
+      game: 'coin',
+      predictionLabel: res.predictionLabel,
+      outcomeLabel: res.outcomeLabel,
+      stepProbability: res.probability,
+      hit: res.hit,
+    })
+  }
+
+  const handlePlayDice = () => {
+    if (state.manual.runEnded || diceSelected.length === 0) return
+    triggerAnim()
+    const res = evaluateDiceRoll(diceSides, diceSelected)
+    setLastDiceFace(res.outcome)
+    const step: RunStep = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      game: 'dice',
+      predictionLabel: res.predictionLabel,
+      outcomeLabel: res.outcomeLabel,
+      stepProbability: res.probability,
+      cumulativeProbability: res.hit ? state.manual.probability * res.probability : state.manual.probability,
+      hit: res.hit,
+    }
+    setManualHistory((prev) => (res.hit ? [...prev.slice(-23), step] : [step]))
+    onManualPlay({
+      game: 'dice',
+      predictionLabel: res.predictionLabel,
+      outcomeLabel: res.outcomeLabel,
+      stepProbability: res.probability,
+      hit: res.hit,
+    })
+  }
+
+  const handlePlayCard = () => {
+    if (state.manual.runEnded) return
+    const pred = {
+      type: cardMode,
+      colors: cardColors,
+      categories: [],
+      suits: cardSuits,
+      ranks: [],
+    }
+    if (getCardPredictionProbability(pred) <= 0) return
+    triggerAnim()
+    const res = evaluateCardDraw(pred)
+    const suitGlyph =
+      res.card.suit === 'Herz'
+        ? '♥'
+        : res.card.suit === 'Karo'
+          ? '♦'
+          : res.card.suit === 'Pik'
+            ? '♠'
+            : '♣'
+    const shortRank =
+      res.card.rank === 'Ass'
+        ? 'A'
+        : res.card.rank === 'König'
+          ? 'K'
+          : res.card.rank === 'Dame'
+            ? 'D'
+            : res.card.rank === 'Bube'
+              ? 'B'
+              : res.card.rank
+    setLastCardVisual({
+      label: `${shortRank}${suitGlyph}`,
+      isRed: res.card.color === 'Rot',
+    })
+    const step: RunStep = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      game: 'card',
+      predictionLabel: res.predictionLabel,
+      outcomeLabel: res.outcomeLabel,
+      stepProbability: res.probability,
+      cumulativeProbability: res.hit ? state.manual.probability * res.probability : state.manual.probability,
+      hit: res.hit,
+    }
+    setManualHistory((prev) => (res.hit ? [...prev.slice(-23), step] : [step]))
+    onManualPlay({
+      game: 'card',
+      predictionLabel: res.predictionLabel,
+      outcomeLabel: res.outcomeLabel,
+      stepProbability: res.probability,
+      hit: res.hit,
+    })
+  }
+
+  const handleManualRestartClick = () => {
+    setManualHistory([])
+    onManualRestart()
+  }
+
+  const coinPreviewProb = Math.pow(coinSides.length / 2, coinCount)
+  const dicePreviewProb = diceSelected.length / diceSides
+  const cardPreviewProb = getCardPredictionProbability({
+    type: cardMode,
+    colors: cardColors,
+    categories: [],
+    suits: cardSuits,
+    ranks: [],
+  })
+
+  // Story & Bucket List calculations
+  const latestCheckedBucket = [...BUCKET_LIST_ITEMS]
+    .reverse()
+    .find((b) => state.checkedBucketIds.includes(b.id))
+  const nextBucket = BUCKET_LIST_ITEMS.find((b) => !state.checkedBucketIds.includes(b.id))
+  const nextBucketPct = nextBucket
+    ? Math.min(100, Math.round((state.totalShardsThisPrestige / nextBucket.costShards) * 100))
+    : 100
+
+  const unlockedMachines: { game: GameId; title: string; level: number }[] = [
+    ...(state.upgrades.coinBot > 0
+      ? [{ game: 'coin' as GameId, title: isEn ? 'Coin Machine' : 'Münz-Automat', level: state.upgrades.coinBot }]
+      : []),
+    ...(state.upgrades.diceBot > 0
+      ? [{ game: 'dice' as GameId, title: isEn ? 'Dice Machine' : 'Würfel-Automat', level: state.upgrades.diceBot }]
+      : []),
+    ...(state.upgrades.cardBot > 0
+      ? [{ game: 'card' as GameId, title: isEn ? 'Card Machine' : 'Karten-Automat', level: state.upgrades.cardBot }]
+      : []),
+  ]
+
+  const availableDiceSizes = getDiceMaxSidesForIdle(state)
+  const calc = state.manual.lastCalc
+
+  return (
+    <div className="wato-cockpit" data-idle-era={era}>
+      {/* LEFT COLUMN: Omi Erna Story, Bucket List & Pixel-Art Trophy Shelf */}
+      <section className="cockpit-col cockpit-story-col" aria-label="Omi Erna & Ruhmregal">
+        <div className="px-card omi-header-card">
+          <div className="omi-portrait-frame">
+            <PixelOmiPortrait era={era} size={64} />
+          </div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="px-era-pill">{isEn ? eraMeta.en : eraMeta.de}</div>
+            <h2 className="omi-name">Omi Erna</h2>
+            <p className="omi-quote">
+              {latestCheckedBucket
+                ? isEn
+                  ? latestCheckedBucket.quoteEn
+                  : latestCheckedBucket.quoteDe
+                : isEn
+                  ? '"Statistics are just an excuse—let’s flip!"'
+                  : '„Statistik ist nur eine Ausrede – wirf die Münze!“'}
+            </p>
+          </div>
+        </div>
+
+        {/* Bucket List */}
+        <div className="px-card">
+          <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+            <span className="px-section-title">
+              {isEn ? "Omi's Bucket List" : 'Omis Bucket List'}
+            </span>
+            <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              {state.checkedBucketIds.length}/{BUCKET_LIST_ITEMS.length}
+            </span>
+          </div>
+
+          {nextBucket && (
+            <div className="bucket-next-box">
+              <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 12 }}>
+                <strong>{isEn ? nextBucket.titleEn : nextBucket.titleDe}</strong>
+                <span className="mono">{nextBucketPct}%</span>
+              </div>
+              <div className="idle-progress-track" style={{ marginTop: 6 }}>
+                <div className="idle-progress-fill" style={{ width: `${nextBucketPct}%` }} />
+              </div>
+              <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                {formatCompact(state.totalShardsThisPrestige, lang)} /{' '}
+                {formatCompact(nextBucket.costShards, lang)} Shards
+              </div>
+            </div>
+          )}
+
+          <div className="bucket-list-scroll">
+            {BUCKET_LIST_ITEMS.slice(0, 6).map((item) => {
+              const done = state.checkedBucketIds.includes(item.id)
+              return (
+                <div key={item.id} className={`bucket-row ${done ? 'done' : ''}`}>
+                  <span>{done ? '☑' : '☐'}</span>
+                  <span style={{ flex: 1 }}>{isEn ? item.titleEn : item.titleDe}</span>
+                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
+                    {formatCompact(item.costShards, lang)}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Pixel-Art Trophy Shelf (Omis Ruhmregal) */}
+        <div className={`px-card trophy-shelf trophy-shelf-${era}`}>
+          <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+            <span className="px-section-title">{isEn ? eraMeta.shelfEn : eraMeta.shelfDe}</span>
+            <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              {state.unlockedTrophies.length}/{ALL_TROPHIES.length}
+            </span>
+          </div>
+
+          <div className="trophy-grid">
+            {ALL_TROPHIES.map((tid) => {
+              const owned = state.unlockedTrophies.includes(tid)
+              const def = TROPHY_DEFS[tid]
+              return (
+                <button
+                  key={tid}
+                  type="button"
+                  className={`trophy-slot ${owned ? 'owned' : 'locked'}`}
+                  onMouseEnter={() => setHoveredTrophy(tid)}
+                  onMouseLeave={() => setHoveredTrophy(null)}
+                  title={isEn ? def.nameEn : def.nameDe}
+                >
+                  {owned ? (
+                    <PixelTrophySprite id={tid} size={34} />
+                  ) : (
+                    <span className="mono" style={{ fontSize: 14, opacity: 0.35 }}>
+                      ?
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="trophy-caption">
+            {hoveredTrophy ? (
+              <>
+                <strong>
+                  {state.unlockedTrophies.includes(hoveredTrophy)
+                    ? isEn
+                      ? TROPHY_DEFS[hoveredTrophy].nameEn
+                      : TROPHY_DEFS[hoveredTrophy].nameDe
+                    : isEn
+                      ? 'Undiscovered Trophy'
+                      : 'Unentdeckte Trophäe'}
+                </strong>
+                <span>
+                  {isEn ? TROPHY_DEFS[hoveredTrophy].descEn : TROPHY_DEFS[hoveredTrophy].descDe}
+                </span>
+              </>
+            ) : (
+              <span>
+                {isEn
+                  ? 'Overcome crises & milestones to fill Omi’s shelf.'
+                  : 'Überwinde Krisen & Meilensteine, um das Regal zu füllen.'}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Karma & Idle Achievements Bar */}
+        <div className="px-card" style={{ padding: '12px 14px' }}>
+          <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 12 }}>
+            <span className="px-section-title">{isEn ? "Omi's Karma" : 'Omis Karma'}</span>
+            <span className="mono">
+              {state.unlockedAchievements.length}/{IDLE_ACHIEVEMENTS.length} ·{' '}
+              {getKarmaMultiplier(state).toFixed(2)}×
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* CENTER COLUMN: Manual Pixel-Art Stage + Independent Machine Rack */}
+      <section className="cockpit-col cockpit-stage-col" aria-label={isEn ? 'Play Table' : 'Spieltisch'}>
+        <div className="px-card cockpit-manual-card">
+          {/* Stable Header — never shifts! */}
+          <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
+            <div className="segmented" role="tablist" aria-label={isEn ? 'Table' : 'Spieltisch'}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTable === 'coin'}
+                className={`segmented-btn ${effectiveTable === 'coin' ? 'active' : ''}`}
+                onClick={() => setActiveTable('coin')}
+              >
+                {isEn ? 'Coin' : 'Münze'}
+              </button>
+              {diceUnlocked && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveTable === 'dice'}
+                  className={`segmented-btn ${effectiveTable === 'dice' ? 'active' : ''}`}
+                  onClick={() => setActiveTable('dice')}
+                >
+                  {isEn ? 'Dice' : 'Würfel'}
+                </button>
+              )}
+              {cardUnlocked && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveTable === 'card'}
+                  className={`segmented-btn ${effectiveTable === 'card' ? 'active' : ''}`}
+                  onClick={() => setActiveTable('card')}
+                >
+                  {isEn ? 'Cards' : 'Karten'}
+                </button>
+              )}
+            </div>
+
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {state.manual.runEnded && state.upgrades.autoRestart > 0
+                ? `Auto-Restart: ${state.manual.autoRestartTimerLeft.toFixed(1)}s`
+                : `${isEn ? 'Manual Streak' : 'Tisch-Serie'}: ${state.manual.hits}`}
+            </div>
+          </div>
+
+          {/* Pixel-Art Stage Box + Math-as-Spectacle Breakdown */}
+          <div className={`px-stage-arena px-stage-${era}`}>
+            <div className="px-stage-visual">
+              {effectiveTable === 'coin' && (
+                <PixelCoinSprite side={lastCoinFace} flipping={animating} size={96} era={era} />
+              )}
+              {effectiveTable === 'dice' && (
+                <PixelDiceSprite
+                  value={lastDiceFace}
+                  sides={diceSides}
+                  rolling={animating}
+                  size={96}
+                  era={era}
+                />
+              )}
+              {effectiveTable === 'card' && (
+                <PixelCardSprite
+                  label={lastCardVisual.label}
+                  isRed={lastCardVisual.isRed}
+                  flipping={animating}
+                  size={96}
+                />
+              )}
+            </div>
+
+            <div className="px-calc-readout" aria-live="polite">
+              {calc ? (
+                calc.shielded ? (
+                  <div className="px-calc-pill hit">
+                    🛡️ {isEn ? 'Shield absorbed miss!' : 'Schild hat Miss abgefangen!'} ({calc.label})
+                  </div>
+                ) : calc.hit ? (
+                  <div className="px-calc-pill hit">
+                    <span>
+                      {calc.crit ? '⚡ CRIT! ' : ''}
+                      <strong>+{formatCompact(calc.totalShards, lang)} Shards</strong>
+                    </span>
+                    <span className="mono" style={{ fontSize: 11, opacity: 0.85 }}>
+                      {calc.baseBits === 0
+                        ? isEn
+                          ? '100% Bet = 0 Shards!'
+                          : '100 %-Wette = 0 Shards!'
+                        : `${calc.baseBits.toFixed(2)} bit × ${calc.rateMult.toFixed(2)}× Rate × ${calc.streakMult.toFixed(2)}× Streak`}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="px-calc-pill miss">
+                    <span>
+                      {isEn ? 'Miss' : 'Daneben'} ({calc.label})
+                    </span>
+                    {calc.totalShards > 0 && (
+                      <span className="mono" style={{ fontSize: 11 }}>
+                        +{formatCompact(calc.totalShards, lang)} {isEn ? 'Consolation' : 'Trost'}
+                      </span>
+                    )}
+                  </div>
+                )
+              ) : (
+                <div className="px-calc-pill">
+                  <span>
+                    {isEn
+                      ? 'Pick your odds and play — bots never interrupt this table.'
+                      : 'Wähle dein Risiko und spiele — Automaten stören diesen Tisch nie.'}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Controls per Table */}
+          {effectiveTable === 'coin' && (
+            <div className="cockpit-controls">
+              <div className="stack-row" style={{ justifyContent: 'space-between' }}>
+                <div className="choice-grid">
+                  {([1, 2, 3] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      className={`choice-btn ${coinCount === n ? 'selected' : ''}`}
+                      disabled={state.manual.runEnded}
+                      onClick={() => setCoinCount(n)}
+                    >
+                      {n}× {isEn ? 'Flip' : 'Wurf'}
+                    </button>
+                  ))}
+                </div>
+                <div className="choice-grid">
+                  {(['Kopf', 'Zahl'] as CoinSide[]).map((side) => {
+                    const selected = coinSides.includes(side)
+                    return (
+                      <button
+                        key={side}
+                        type="button"
+                        className={`choice-btn ${selected ? 'selected' : ''}`}
+                        disabled={state.manual.runEnded}
+                        onClick={() =>
+                          setCoinSides((prev) =>
+                            prev.includes(side)
+                              ? prev.filter((s) => s !== side)
+                              : [...prev, side],
+                          )
+                        }
+                      >
+                        {isEn ? (side === 'Kopf' ? 'Heads' : 'Tails') : side}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="stack-row" style={{ justifyContent: 'space-between', marginTop: 14 }}>
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                  {coinSides.length === 0
+                    ? isEn
+                      ? 'Pick at least 1 side'
+                      : 'Mindestens 1 Seite wählen'
+                    : `${formatPercent(coinPreviewProb)} (${formatOdds(coinPreviewProb)})`}
+                </span>
+                <GameActionButton
+                  playLabel={isEn ? 'Flip Coin' : 'Münze werfen'}
+                  restartLabel={quickRestartLabel}
+                  isRestart={state.manual.runEnded}
+                  disabled={state.manual.runEnded || coinSides.length === 0}
+                  onPlay={handlePlayCoin}
+                  onRestart={handleManualRestartClick}
+                />
+              </div>
+            </div>
+          )}
+
+          {effectiveTable === 'dice' && (
+            <div className="cockpit-controls">
+              <div className="choice-grid" style={{ marginBottom: 10 }}>
+                {availableDiceSizes.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`choice-btn ${diceSides === s ? 'selected' : ''}`}
+                    disabled={state.manual.runEnded}
+                    onClick={() => {
+                      setDiceSides(s)
+                      setDiceSelected([s])
+                    }}
+                  >
+                    {isEn ? `d${s}` : `W${s}`}
+                  </button>
+                ))}
+              </div>
+              <div className="choice-grid">
+                {Array.from({ length: diceSides }, (_, i) => i + 1).map((v) => {
+                  const selected = diceSelected.includes(v)
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      className={`choice-btn mono ${selected ? 'selected' : ''}`}
+                      style={{ minWidth: 40, padding: '6px 8px' }}
+                      disabled={state.manual.runEnded}
+                      onClick={() =>
+                        setDiceSelected((prev) =>
+                          prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v],
+                        )
+                      }
+                    >
+                      {v}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="stack-row" style={{ justifyContent: 'space-between', marginTop: 14 }}>
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                  {diceSelected.length === 0
+                    ? isEn
+                      ? 'Pick at least 1 number'
+                      : 'Mindestens 1 Zahl wählen'
+                    : `${formatPercent(dicePreviewProb)} (${formatOdds(dicePreviewProb)})`}
+                </span>
+                <GameActionButton
+                  playLabel={isEn ? 'Roll Dice' : 'Würfeln'}
+                  restartLabel={quickRestartLabel}
+                  isRestart={state.manual.runEnded}
+                  disabled={state.manual.runEnded || diceSelected.length === 0}
+                  onPlay={handlePlayDice}
+                  onRestart={handleManualRestartClick}
+                />
+              </div>
+            </div>
+          )}
+
+          {effectiveTable === 'card' && (
+            <div className="cockpit-controls">
+              <div className="choice-grid" style={{ marginBottom: 10 }}>
+                <button
+                  type="button"
+                  className={`choice-btn ${cardMode === 'color' ? 'selected' : ''}`}
+                  disabled={state.manual.runEnded}
+                  onClick={() => setCardMode('color')}
+                >
+                  {isEn ? 'Color (50%)' : 'Farbe (50 %)'}
+                </button>
+                <button
+                  type="button"
+                  className={`choice-btn ${cardMode === 'suit' ? 'selected' : ''}`}
+                  disabled={state.manual.runEnded}
+                  onClick={() => setCardMode('suit')}
+                >
+                  {isEn ? 'Suit (25%)' : 'Symbol (25 %)'}
+                </button>
+              </div>
+              {cardMode === 'color' ? (
+                <div className="choice-grid">
+                  {(['Rot', 'Schwarz'] as CardColor[]).map((c) => {
+                    const selected = cardColors.includes(c)
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        className={`choice-btn ${selected ? 'selected' : ''}`}
+                        disabled={state.manual.runEnded}
+                        onClick={() =>
+                          setCardColors((prev) =>
+                            prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c],
+                          )
+                        }
+                      >
+                        {isEn ? (c === 'Rot' ? 'Red' : 'Black') : c}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="choice-grid">
+                  {CARD_SUITS.map((s) => {
+                    const selected = cardSuits.includes(s)
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`choice-btn ${selected ? 'selected' : ''}`}
+                        disabled={state.manual.runEnded}
+                        onClick={() =>
+                          setCardSuits((prev) =>
+                            prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s],
+                          )
+                        }
+                      >
+                        {s}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              <div className="stack-row" style={{ justifyContent: 'space-between', marginTop: 14 }}>
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                  {cardPreviewProb <= 0
+                    ? isEn
+                      ? 'Pick at least 1 option'
+                      : 'Mindestens 1 Option wählen'
+                    : `${formatPercent(cardPreviewProb)} (${formatOdds(cardPreviewProb)})`}
+                </span>
+                <GameActionButton
+                  playLabel={isEn ? 'Draw Card' : 'Karte ziehen'}
+                  restartLabel={quickRestartLabel}
+                  isRestart={state.manual.runEnded}
+                  disabled={state.manual.runEnded || cardPreviewProb <= 0}
+                  onPlay={handlePlayCard}
+                  onRestart={handleManualRestartClick}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Manual Table Probability & Rate Bar */}
+        <ProbabilityBar
+          probability={state.manual.probability}
+          history={manualHistory}
+          lang={lang}
+          hitCountOverride={state.manual.hits}
+        />
+
+        {/* Independent Background Machine Rack (Only powers on when machines are unlocked!) */}
+        {unlockedMachines.length > 0 && (
+          <div className="px-card cockpit-rack">
+            <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+              <span className="px-section-title">
+                {isEn ? 'Background Machine Rack' : 'Maschinen-Rack (Hintergrund)'}
+              </span>
+              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                {unlockedMachines.length}/3 {isEn ? 'Online' : 'Aktiv'}
+              </span>
+            </div>
+
+            <div className="machine-rack-grid">
+              {unlockedMachines.map(({ game, title, level }) => {
+                const bot = state.bots[game]
+                const activePulse =
+                  !reducedMotion && bot.lastPulseAt > 0 && state.lastTickAt - bot.lastPulseAt < 240
+                return (
+                  <div
+                    key={game}
+                    className={`machine-unit ${bot.enabled ? 'online' : 'paused'} ${
+                      activePulse ? 'pulse' : ''
+                    }`}
+                  >
+                    <div className="stack-row" style={{ justifyContent: 'space-between' }}>
+                      <strong style={{ fontSize: 13 }}>{title}</strong>
+                      <button
+                        type="button"
+                        className={`btn ${bot.enabled ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{ padding: '3px 9px', fontSize: 11 }}
+                        onClick={() => onToggleBot(game)}
+                      >
+                        {bot.enabled ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+
+                    <div className="machine-screen">
+                      {game === 'coin' && (
+                        <PixelCoinSprite
+                          side={bot.lastFace === 'Zahl' ? 'Zahl' : 'Kopf'}
+                          flipping={activePulse && bot.enabled}
+                          size={54}
+                          era={era}
+                        />
+                      )}
+                      {game === 'dice' && (
+                        <PixelDiceSprite
+                          value={Number(bot.lastFace.replace(/\D/g, '')) || 6}
+                          sides={6}
+                          rolling={activePulse && bot.enabled}
+                          size={54}
+                          era={era}
+                        />
+                      )}
+                      {game === 'card' && (
+                        <PixelCardSprite
+                          label={bot.lastFace || 'A♥'}
+                          isRed={bot.lastFace.includes('♥') || bot.lastFace.includes('♦')}
+                          flipping={activePulse && bot.enabled}
+                          size={54}
+                        />
+                      )}
+                      <div className="machine-screen-readout">
+                        <div className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
+                          {bot.lastFace || '—'}
+                        </div>
+                        <div
+                          className={`history-chip ${bot.lastHit ? 'hit' : 'miss'}`}
+                          style={{ padding: '1px 6px', fontSize: 11 }}
+                        >
+                          {bot.lastOutcome || (isEn ? 'Idle' : 'Bereit')}
+                        </div>
+                        {bot.lastShards > 0 && (
+                          <div className="mono" style={{ fontSize: 11, color: 'var(--accent-hover)' }}>
+                            +{formatCompact(bot.lastShards, lang)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 11 }}>
+                      <span className="mono" style={{ color: 'var(--text-muted)' }}>
+                        Lv.{level} · {bot.strategy}
+                      </span>
+                      <span className="mono" style={{ color: 'var(--text-muted)' }}>
+                        {isEn ? 'Streak' : 'Serie'}: {bot.currentHits}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* RIGHT COLUMN: Upgrade Shop, Bots Config, Build, Ascent & Hover Inspector */}
+      <div className="cockpit-col cockpit-shop-col">
+        <IdlePanel
+          state={state}
+          equippedCharm={equippedCharm}
+          unlockedCharms={unlockedCharms}
+          lang={lang}
+          onBuyUpgrade={onBuyUpgrade}
+          onToggleBot={onToggleBot}
+          onSetBotStrategy={onSetBotStrategy}
+          onSelectCharm={onSelectCharm}
+          onPrestige={onPrestige}
+          onOpenHelp={onOpenHelp}
+        />
+      </div>
+    </div>
+  )
+}
