@@ -330,7 +330,7 @@ export function IdleCockpit({
         </div>
 
         {/* Bucket List */}
-        <div className="px-card">
+        <div className="px-card bucket-card">
           <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
             <span className="px-section-title">
               {isEn ? "Omi's Bucket List" : 'Omis Bucket List'}
@@ -357,7 +357,7 @@ export function IdleCockpit({
           )}
 
           <div className="bucket-list-scroll">
-            {BUCKET_LIST_ITEMS.slice(0, 6).map((item) => {
+            {BUCKET_LIST_ITEMS.map((item) => {
               const done = state.checkedBucketIds.includes(item.id)
               return (
                 <div key={item.id} className={`bucket-row ${done ? 'done' : ''}`}>
