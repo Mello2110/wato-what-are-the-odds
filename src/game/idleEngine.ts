@@ -559,6 +559,13 @@ export const IDLE_ACHIEVEMENTS: IdleAchievementDef[] = [
     descEn: 'Earn 1,000 total Odds Shards.',
   },
   {
+    id: 'tax_defeated',
+    titleDe: 'Steuerfrei!',
+    titleEn: 'Tax Exempt!',
+    descDe: 'Überwinde die Finanzamt-Krise mit allen 3 Belegen.',
+    descEn: 'Overcome the Tax Office crisis by completing all 3 proofs.',
+  },
+  {
     id: 'first_ascent',
     titleDe: 'Zurück auf Los (mit Stil)',
     titleEn: 'Back to Start (in Style)',
@@ -632,6 +639,32 @@ export const MECHANIC_POPUPS: Record<string, MechanicPopupDef> = {
     tipDe: 'Stelle deine Bots im Tab „Bots“ auf „Rate-Tuner“ für automatische Optimierung.',
     tipEn: 'Set your bots to "Rate-Tuner" in the Bots tab for automatic optimization.',
   },
+  tax_crisis_start: {
+    id: 'tax_crisis_start',
+    titleDe: 'Krise: Das Finanzamt klopft an!',
+    titleEn: 'Crisis: The Tax Office Knocks!',
+    badgeDe: 'Aktive Krise · -30 % Steuer',
+    badgeEn: 'Active Crisis · -30% Tax',
+    bodyDe:
+      'Omi Ernas plötzlicher Wohlstand ist aufgefallen! Ab sofort zieht das Finanzamt 30 % Glücks-Steuer ab. Überwinde die Prüfung durch 3 Risiko-Beweise am Haupttisch (≤ 25 %-Treffer, Rate ≥ 2,0 über 2 Hits, ≤ 17 %-Treffer) – jeder Beweis senkt die Steuer um 10 %!',
+    bodyEn:
+      'Omi Erna’s sudden wealth drew attention! The Tax Office now takes a 30% Luck Tax. Defeat the audit with 3 risk proofs on the manual table (≤25% hit, Rate ≥2.0 for 2 hits, ≤17% hit)—each proof cuts the tax by 10%!',
+    tipDe: 'Tipp: Nutze 2×/3× Münzwurf oder W4/W6 am manuellen Tisch, um die Belege zu knacken.',
+    tipEn: 'Tip: Use 2×/3× Coin Flips or d4/d6 on the manual table to crack the proofs.',
+  },
+  tax_crisis_won: {
+    id: 'tax_crisis_won',
+    titleDe: 'Finanzamt überwunden!',
+    titleEn: 'Tax Office Defeated!',
+    badgeDe: 'Krise besiegt · Trophäe erhalten',
+    badgeEn: 'Crisis Cleared · Trophy Earned',
+    bodyDe:
+      'Alle 3 Belege sitzen! Der Prüfer schlägt die Akte zu und Omi behält das goldene $-Siegel als Trophäe im Ruhmregal. Du erhältst dauerhaft +15 % steuerfreie Shards – und nach deinem 1. Ascent steht Finanzbeamter Müller als Begleiter bereit!',
+    bodyEn:
+      'All 3 proofs passed! The auditor closes the file and Omi places the Golden $ Seal on her Trophy Shelf. You gain a permanent +15% tax-free Shard boost—and after Ascent 1, Auditor Müller becomes available as a Companion!',
+    tipDe: 'Schau links ins Ruhmregal: Das goldene $-Zeichen liegt jetzt im Schrank!',
+    tipEn: 'Check the Trophy Shelf on the left: the Golden $ Seal is now displayed!',
+  },
   prestige: {
     id: 'prestige',
     titleDe: 'Ascension bereit: Omi dreht die Zeit zurück!',
@@ -680,6 +713,12 @@ export interface BotMachineState {
   totalRuns: number
 }
 
+export interface TaxCrisisState {
+  active: boolean
+  defeated: boolean
+  proofs: [boolean, boolean, boolean] // [<=25% hit, >=2.0 bit/move with >=2 hits, <=17% hit]
+}
+
 export interface IdleState {
   shards: number
   totalShardsThisPrestige: number
@@ -693,6 +732,7 @@ export interface IdleState {
   manual: ManualRunState
   upgrades: Record<IdleUpgradeId, number>
   bots: Record<GameId, BotMachineState>
+  taxCrisis: TaxCrisisState
   checkedBucketIds: string[]
   unlockedTrophies: TrophyId[]
   unlockedAchievements: string[]
@@ -764,6 +804,11 @@ export function createInitialIdleState(nowMs = Date.now()): IdleState {
       dice: createBotMachine('balanced'),
       card: createBotMachine('balanced'),
     },
+    taxCrisis: {
+      active: false,
+      defeated: false,
+      proofs: [false, false, false],
+    },
     checkedBucketIds: [],
     unlockedTrophies: [],
     unlockedAchievements: [],
@@ -830,6 +875,14 @@ export function getCharmBonus(charm: CharmId): {
     default:
       return { shardMult: 1, speedMult: 1, rateMult: 1, shieldCdMult: 1, prestigeMult: 1 }
   }
+}
+
+export function getTaxCrisisMultiplier(state: IdleState): number {
+  if (state.taxCrisis.defeated) return 1.15 // +15% permanent tax-free bonus!
+  if (!state.taxCrisis.active) return 1
+  const remaining = state.taxCrisis.proofs.filter((done) => !done).length
+  // 3 remaining = 0.70 (-30%), 2 = 0.80 (-20%), 1 = 0.90 (-10%)
+  return Math.max(0.7, 1 - remaining * 0.1)
 }
 
 export function getKarmaMultiplier(state: IdleState): number {
@@ -913,10 +966,34 @@ function evaluateBucketAndAchievements(state: IdleState) {
       state.totalShardsThisPrestige >= item.costShards
     ) {
       state.checkedBucketIds.push(item.id)
-      if (item.trophyId) grantTrophy(state, item.trophyId)
+      // Dollar trophy is now exclusively earned by defeating the Tax Office Crisis!
+      if (item.trophyId && item.trophyId !== 'dollar') grantTrophy(state, item.trophyId)
       if (item.id === 'croissant') grantAchievement(state, 'croissant_done')
     }
   }
+
+  // Trigger Tax Office Crisis once Coin Machine is online & player reaches 500 cycle shards
+  if (
+    !state.taxCrisis.active &&
+    !state.taxCrisis.defeated &&
+    state.upgrades.coinBot >= 1 &&
+    state.totalShardsThisPrestige >= 500
+  ) {
+    state.taxCrisis.active = true
+  }
+
+  // Check if all 3 Tax Office proofs are completed -> Victory!
+  if (
+    state.taxCrisis.active &&
+    !state.taxCrisis.defeated &&
+    state.taxCrisis.proofs.every(Boolean)
+  ) {
+    state.taxCrisis.active = false
+    state.taxCrisis.defeated = true
+    grantTrophy(state, 'dollar')
+    grantAchievement(state, 'tax_defeated')
+  }
+
   if (state.totalHits >= 1) grantAchievement(state, 'first_hit')
   if (state.manual.hits >= 4) {
     grantAchievement(state, 'streak_4')
@@ -982,6 +1059,7 @@ export function performManualIdlePlay(
     const ampMult = 1 + next.upgrades.shardAmp * 0.25
     const prestigeMult = getPrestigeMultiplier(next.paradoxCores)
     const karmaMult = getKarmaMultiplier(next)
+    const taxMult = getTaxCrisisMultiplier(next)
     const charmShard = getCharmBonus(charm).shardMult
     const rateMult = getRateMultiplier(
       rateInfo.bitsPerMove,
@@ -993,8 +1071,15 @@ export function performManualIdlePlay(
     const streakMult = 1 + Math.min(8, next.manual.hits * perHitStreakSlope)
     const critMult = isCrit ? 2 : 1
 
+    // Evaluate active Tax Office Crisis proofs on manual hits!
+    if (next.taxCrisis.active && !next.taxCrisis.defeated) {
+      if (stepProbability <= 0.2501) next.taxCrisis.proofs[0] = true
+      if (next.manual.hits >= 2 && rateInfo.bitsPerMove >= 2.0) next.taxCrisis.proofs[1] = true
+      if (stepProbability <= 0.17) next.taxCrisis.proofs[2] = true
+    }
+
     const gained =
-      stepBits * 4 * ampMult * prestigeMult * karmaMult * charmShard * rateMult * streakMult * critMult
+      stepBits * 4 * ampMult * prestigeMult * karmaMult * taxMult * charmShard * rateMult * streakMult * critMult
     next.shards += gained
     next.totalShardsThisPrestige += gained
     next.lifetimeShards += gained
@@ -1108,6 +1193,15 @@ export function buyIdleUpgrade(prev: IdleState, id: IdleUpgradeId): IdleState {
   return next
 }
 
+export function settleTaxCrisisWithShards(prev: IdleState): IdleState {
+  if (!prev.taxCrisis.active || prev.taxCrisis.defeated || prev.shards < 900) return prev
+  const next: IdleState = structuredClone(prev)
+  next.shards -= 900
+  next.taxCrisis.proofs = [true, true, true]
+  evaluateBucketAndAchievements(next)
+  return next
+}
+
 export function performPrestige(prev: IdleState, charm: CharmId): IdleState {
   const cores = getPrestigeCoresAvailable(prev, charm)
   if (cores <= 0) return prev
@@ -1188,6 +1282,7 @@ export function tickIdleState(
   const ampMult = 1 + next.upgrades.shardAmp * 0.25
   const prestigeMult = getPrestigeMultiplier(next.paradoxCores)
   const karmaMult = getKarmaMultiplier(next)
+  const taxMult = getTaxCrisisMultiplier(next)
   const charmShard = getCharmBonus(charm).shardMult
   const critProb = Math.min(0.3, next.upgrades.critChance * 0.03)
   const perHitStreakSlope = 0.12 + next.upgrades.streakMomentum * 0.06
@@ -1243,7 +1338,7 @@ export function tickIdleState(
           }
           const streakMult = 1 + Math.min(6, bot.currentHits * perHitStreakSlope)
           const gained =
-            stepBits * 3 * ampMult * prestigeMult * karmaMult * charmShard * rateMult * streakMult * (isCrit ? 2 : 1)
+            stepBits * 3 * ampMult * prestigeMult * karmaMult * taxMult * charmShard * rateMult * streakMult * (isCrit ? 2 : 1)
           next.shards += gained
           next.totalShardsThisPrestige += gained
           next.lifetimeShards += gained
@@ -1269,7 +1364,7 @@ export function tickIdleState(
         next.upgrades.rateTuner,
         next.rateSurgeActiveLeft > 0,
       )
-      const gained = expectedHits * stepBits * 3 * ampMult * prestigeMult * karmaMult * charmShard * rateMult
+      const gained = expectedHits * stepBits * 3 * ampMult * prestigeMult * karmaMult * taxMult * charmShard * rateMult
       next.shards += gained
       next.totalShardsThisPrestige += gained
       next.lifetimeShards += gained

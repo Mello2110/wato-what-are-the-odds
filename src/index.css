@@ -446,6 +446,19 @@ body {
   font-size: 12px;
 }
 
+.px-crisis-banner {
+  background: linear-gradient(180deg, #3b131d 0%, #240c12 100%) !important;
+  border-color: var(--danger) !important;
+  padding: 10px 12px;
+  flex-shrink: 0;
+}
+
+.px-crisis-proofs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* =========================================================
    Full-Viewport 3-Column Flush Browser-Game Cockpit
    ========================================================= */

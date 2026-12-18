@@ -63,6 +63,7 @@ interface IdleCockpitProps {
   onSetBotStrategy: (game: GameId, strategy: BotStrategy) => void
   onSelectCharm: (charm: CharmId) => void
   onPrestige: () => void
+  onSettleTaxCrisis: () => void
   onOpenHelp: () => void
 }
 
@@ -117,6 +118,7 @@ export function IdleCockpit({
   onSetBotStrategy,
   onSelectCharm,
   onPrestige,
+  onSettleTaxCrisis,
   onOpenHelp,
 }: IdleCockpitProps) {
   const isEn = lang === 'en'
@@ -448,6 +450,45 @@ export function IdleCockpit({
 
       {/* CENTER COLUMN: Manual Pixel-Art Stage + Independent Machine Rack */}
       <section className="cockpit-col cockpit-stage-col" aria-label={isEn ? 'Play Table' : 'Spieltisch'}>
+        {state.taxCrisis.active && !state.taxCrisis.defeated && (
+          <div className="px-card px-crisis-banner" role="alert">
+            <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+              <span className="px-section-title" style={{ color: '#fda4af' }}>
+                ⚠️ {isEn ? 'TAX AUDIT ACTIVE' : 'FINANZAMT-PRÜFUNG AKTIV'} (
+                -{state.taxCrisis.proofs.filter((p) => !p).length * 10} % Shards)
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '4px 9px', fontSize: 10 }}
+                disabled={state.shards < 900}
+                onClick={onSettleTaxCrisis}
+                title={
+                  isEn
+                    ? 'Pay 900 Shards for Offshore Tax Counsel to close the audit immediately'
+                    : '900 Shards für Offshore-Steuerberatung zahlen, um die Akte sofort zu schließen'
+                }
+              >
+                {isEn ? 'Offshore (900)' : 'Offshore (900)'}
+              </button>
+            </div>
+            <div className="px-crisis-proofs">
+              <span className={`history-chip ${state.taxCrisis.proofs[0] ? 'hit' : 'miss'}`}>
+                {state.taxCrisis.proofs[0] ? '☑' : '☐'}{' '}
+                {isEn ? 'Hit ≤25% bet' : 'Treffer ≤25 %'}
+              </span>
+              <span className={`history-chip ${state.taxCrisis.proofs[1] ? 'hit' : 'miss'}`}>
+                {state.taxCrisis.proofs[1] ? '☑' : '☐'}{' '}
+                {isEn ? 'Rate ≥2.0 (2+ hits)' : 'Rate ≥2,0 (2+ Hits)'}
+              </span>
+              <span className={`history-chip ${state.taxCrisis.proofs[2] ? 'hit' : 'miss'}`}>
+                {state.taxCrisis.proofs[2] ? '☑' : '☐'}{' '}
+                {isEn ? 'Hit ≤17% bet' : 'Treffer ≤17 %'}
+              </span>
+            </div>
+          </div>
+        )}
+
         <div className="px-card cockpit-manual-card">
           {/* Stable Header — never shifts! */}
           <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>

@@ -14,6 +14,7 @@ import {
   performManualIdlePlay,
   performPrestige,
   restartManualIdleRun,
+  settleTaxCrisisWithShards,
   tickIdleState,
   type BotStrategy,
   type IdleState,
@@ -51,6 +52,14 @@ function loadIdleStateFromStorage(playerName?: string | null): IdleState {
         coin: { ...base.bots.coin, ...(parsed.bots?.coin ?? {}) },
         dice: { ...base.bots.dice, ...(parsed.bots?.dice ?? {}) },
         card: { ...base.bots.card, ...(parsed.bots?.card ?? {}) },
+      },
+      taxCrisis: {
+        ...base.taxCrisis,
+        ...(parsed.taxCrisis ?? {}),
+        proofs:
+          Array.isArray(parsed.taxCrisis?.proofs) && parsed.taxCrisis.proofs.length === 3
+            ? parsed.taxCrisis.proofs
+            : base.taxCrisis.proofs,
       },
       checkedBucketIds: Array.isArray(parsed.checkedBucketIds) ? parsed.checkedBucketIds : [],
       unlockedTrophies: Array.isArray(parsed.unlockedTrophies) ? parsed.unlockedTrophies : [],
@@ -198,6 +207,20 @@ export function App() {
     prevAchCountRef.current = curr.length
   }, [idleState.unlockedAchievements, isEn, pushToast])
 
+  // Detect Tax Office Crisis start & victory for automatic info popups
+  const prevTaxActiveRef = useRef<boolean>(idleState.taxCrisis.active)
+  const prevTaxDefeatedRef = useRef<boolean>(idleState.taxCrisis.defeated)
+  useEffect(() => {
+    if (idleState.taxCrisis.active && !prevTaxActiveRef.current) {
+      setActiveMechanicPopupId('tax_crisis_start')
+    }
+    if (idleState.taxCrisis.defeated && !prevTaxDefeatedRef.current) {
+      setActiveMechanicPopupId('tax_crisis_won')
+    }
+    prevTaxActiveRef.current = idleState.taxCrisis.active
+    prevTaxDefeatedRef.current = idleState.taxCrisis.defeated
+  }, [idleState.taxCrisis.active, idleState.taxCrisis.defeated])
+
   // 10 Hz headless Idle tick loop + 5s throttled localStorage save
   useEffect(() => {
     if (!session) return
@@ -328,6 +351,10 @@ export function App() {
   const handleIdlePrestige = () => {
     setIdleState((prev) => performPrestige(prev, idleCharm))
     pushToast(isEn ? 'Paradox Ascent complete!' : 'Paradox-Ascent abgeschlossen!')
+  }
+
+  const handleSettleTaxCrisis = () => {
+    setIdleState((prev) => settleTaxCrisisWithShards(prev))
   }
 
   const handleHardReset = () => {
@@ -577,6 +604,7 @@ export function App() {
           onSetBotStrategy={handleSetIdleBotStrategy}
           onSelectCharm={setIdleCharm}
           onPrestige={handleIdlePrestige}
+          onSettleTaxCrisis={handleSettleTaxCrisis}
           onOpenHelp={() => setActiveMechanicPopupId('welcome_idle')}
         />
       )}
