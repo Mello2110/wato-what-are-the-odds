@@ -44,6 +44,7 @@ import {
   saveSession,
   type PlayerSession,
 } from './game/leaderboard'
+import { soundEngine, type SoundSettings } from './game/soundEngine'
 import type { CharmId, GameId } from './game/types'
 
 const REDUCED_MOTION_KEY = 'wato_reduced_motion'
@@ -158,6 +159,14 @@ export function App() {
   const [achFilter, setAchFilter] = useState<'all' | IdleAchievementCategory>('all')
   const [importText, setImportText] = useState('')
   const [toasts, setToasts] = useState<{ id: string; title: string; reward?: string }[]>([])
+  const [soundSettings, setSoundSettings] = useState<SoundSettings>(() =>
+    soundEngine.getSettings(),
+  )
+
+  const updateSound = useCallback((partial: Partial<SoundSettings>) => {
+    soundEngine.unlock()
+    setSoundSettings(soundEngine.updateSettings(partial))
+  }, [])
 
   const t = TRANSLATIONS[lang]
   const isEn = lang === 'en'
@@ -171,10 +180,35 @@ export function App() {
     }, 4200)
   }, [])
 
-  // Sync Era, Language, Reduced Motion to document root so entire page shifts seamlessly
+  // Sync Era, Language, Reduced Motion & Audio Engine
   useEffect(() => {
     document.documentElement.dataset.idleEra = era
+    soundEngine.setEra(era)
   }, [era])
+
+  // Unlock Web Audio cleanly on first user gesture
+  useEffect(() => {
+    const onFirstGesture = () => {
+      soundEngine.unlock()
+    }
+    window.addEventListener('pointerdown', onFirstGesture, { once: true })
+    window.addEventListener('keydown', onFirstGesture, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture)
+      window.removeEventListener('keydown', onFirstGesture)
+    }
+  }, [])
+
+  // Sync Rate Surge state & play Surge power-up SFX on trigger
+  const prevSurgeActiveRef = useRef<boolean>(idleState.rateSurgeActiveLeft > 0)
+  useEffect(() => {
+    const isSurge = idleState.rateSurgeActiveLeft > 0
+    soundEngine.setSurgeActive(isSurge)
+    if (isSurge && !prevSurgeActiveRef.current) {
+      soundEngine.playSurgeStart()
+    }
+    prevSurgeActiveRef.current = isSurge
+  }, [idleState.rateSurgeActiveLeft])
 
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = reducedMotion ? 'true' : 'false'
@@ -235,6 +269,7 @@ export function App() {
     const prevCount = prevAchCountRef.current
     const curr = idleState.unlockedAchievements
     if (curr.length > prevCount) {
+      soundEngine.playMilestoneFanfare()
       const newlyUnlocked = curr.slice(prevCount)
       for (const achId of newlyUnlocked) {
         const def = ALL_IDLE_ACHIEVEMENTS.find((a) => a.id === achId)
@@ -257,15 +292,19 @@ export function App() {
   useEffect(() => {
     if (idleState.taxCrisis.active && !prevTaxActiveRef.current) {
       setActiveMechanicPopupId('tax_crisis_start')
+      soundEngine.playCrisisAlert()
     }
     if (idleState.taxCrisis.defeated && !prevTaxDefeatedRef.current) {
       setActiveMechanicPopupId('tax_crisis_won')
+      soundEngine.playMilestoneFanfare()
     }
     if (idleState.paparazziCrisis.active && !prevPapActiveRef.current) {
       setActiveMechanicPopupId('paparazzi_crisis_start')
+      soundEngine.playCrisisAlert()
     }
     if (idleState.paparazziCrisis.defeated && !prevPapDefeatedRef.current) {
       setActiveMechanicPopupId('paparazzi_crisis_won')
+      soundEngine.playMilestoneFanfare()
     }
     prevTaxActiveRef.current = idleState.taxCrisis.active
     prevTaxDefeatedRef.current = idleState.taxCrisis.defeated
@@ -282,7 +321,24 @@ export function App() {
   useEffect(() => {
     if (!session) return
     const tickTimer = window.setInterval(() => {
-      setIdleState((prev) => tickIdleState(prev, 0.1, idleCharm, fastRngRef.current))
+      setIdleState((prev) => {
+        const next = tickIdleState(prev, 0.1, idleCharm, fastRngRef.current)
+        // Subtle, strictly throttled background coin ping ONLY for special bot events (CRIT or 3+ streak)
+        for (const key of ['coin', 'dice', 'card', 'roulette', 'lotto', 'oracle'] as TowerId[]) {
+          const bPrev = prev.bots[key]
+          const bNext = next.bots[key]
+          if (bNext && bPrev && bNext.lastPulseAt > bPrev.lastPulseAt && bNext.lastHit) {
+            if (bNext.lastOutcome === 'CRIT!') {
+              soundEngine.playBackgroundCoinPing(true)
+              break
+            } else if (bNext.currentHits >= 3) {
+              soundEngine.playBackgroundCoinPing(false)
+              break
+            }
+          }
+        }
+        return next
+      })
     }, 100)
 
     const saveNow = () => {
@@ -346,14 +402,22 @@ export function App() {
     stepProbability: number
     hit: boolean
   }) => {
+    soundEngine.playTableAction(res.game)
     setIdleState((prev) => {
-      const { nextState } = performManualIdlePlay(
+      const { nextState, shielded, crit } = performManualIdlePlay(
         prev,
         res.stepProbability,
         res.hit,
         idleCharm,
         res.outcomeLabel,
       )
+      if (shielded) {
+        soundEngine.playShieldBlock()
+      } else if (res.hit) {
+        soundEngine.playManualHit(nextState.manual.hits, crit)
+      } else {
+        soundEngine.playManualMiss()
+      }
       return nextState
     })
   }
@@ -366,6 +430,7 @@ export function App() {
     setIdleState((prev) => {
       const next = buyIdleUpgradeBulk(prev, id, amount)
       if (next !== prev) {
+        soundEngine.playBuyUpgrade()
         if (
           (id === 'autoRestart' || id === 'coinBot' || id === 'rateTuner') &&
           !next.seenPopups.includes(id)
@@ -386,7 +451,11 @@ export function App() {
   }
 
   const handleBuyShelfUpgrade = (shelfId: string) => {
-    setIdleState((prev) => buyShelfUpgrade(prev, shelfId))
+    setIdleState((prev) => {
+      const next = buyShelfUpgrade(prev, shelfId)
+      if (next !== prev) soundEngine.playBuyUpgrade()
+      return next
+    })
   }
 
   const handleToggleIdleBot = (tower: TowerId) => {
@@ -412,6 +481,7 @@ export function App() {
   const handleIdlePrestige = () => {
     setIdleState((prev) => {
       const next = performPrestige(prev, idleCharm)
+      if (next !== prev) soundEngine.playAscentChord()
       if (next.ascentsCount === 1 && !next.seenPopups.includes('ascent_1_companions')) {
         next.seenPopups = [...next.seenPopups, 'ascent_1_companions']
         window.setTimeout(() => setActiveMechanicPopupId('ascent_1_companions'), 120)
@@ -426,7 +496,11 @@ export function App() {
   }
 
   const handleBuyAscentPerk = (id: AscentPerkId) => {
-    setIdleState((prev) => buyAscentPerk(prev, id))
+    setIdleState((prev) => {
+      const next = buyAscentPerk(prev, id)
+      if (next !== prev) soundEngine.playBuyUpgrade()
+      return next
+    })
   }
 
   const handleSettleTaxCrisis = () => {
@@ -554,6 +628,29 @@ export function App() {
               <span>{session.playerName}</span>
             </span>
           )}
+          <button
+            type="button"
+            className={`btn ${soundSettings.bgmEnabled ? 'btn-secondary' : 'btn-ghost'}`}
+            style={{ padding: '7px 10px' }}
+            title={
+              soundSettings.bgmEnabled
+                ? isEn
+                  ? 'Mute background music'
+                  : 'Hintergrundmusik stumm schalten'
+                : isEn
+                  ? 'Unmute background music'
+                  : 'Hintergrundmusik einschalten'
+            }
+            aria-label={isEn ? 'Toggle background music' : 'Hintergrundmusik umschalten'}
+            onClick={() => updateSound({ bgmEnabled: !soundSettings.bgmEnabled })}
+          >
+            <PixelIcon
+              name={soundSettings.bgmEnabled ? 'soundOn' : 'soundOff'}
+              size={13}
+              color={soundSettings.bgmEnabled ? 'var(--accent-hover)' : 'var(--text-muted)'}
+            />
+            <span>{isEn ? 'BGM' : 'Musik'}</span>
+          </button>
           <button
             type="button"
             className="btn btn-secondary"
@@ -753,7 +850,90 @@ export function App() {
         closeLabel={t.close}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="stack-row" style={{ justifyContent: 'space-between' }}>
+          {/* Pixel Audio Controls (BGM + SFX) */}
+          <div className="px-audio-settings">
+            <div className="stack-row" style={{ justifyContent: 'space-between' }}>
+              <div>
+                <div className="px-section-title">
+                  {isEn ? 'Background Music (Era BGM)' : 'Hintergrundmusik (Ären-Sound)'}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  {isEn
+                    ? 'Subtle pixel chiptune that adapts to your current Era.'
+                    : 'Dezenter Pixel-Soundtrack, der sich deiner aktuellen Ära anpasst.'}
+                </div>
+              </div>
+              <button
+                type="button"
+                className={`btn ${soundSettings.bgmEnabled ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => updateSound({ bgmEnabled: !soundSettings.bgmEnabled })}
+              >
+                {soundSettings.bgmEnabled ? t.on : t.off}
+              </button>
+            </div>
+            <div className="px-slider-row">
+              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                {isEn ? 'Volume' : 'Lautstärke'}
+              </span>
+              <input
+                type="range"
+                className="px-range"
+                min={0}
+                max={100}
+                value={Math.round(soundSettings.bgmVolume * 100)}
+                disabled={!soundSettings.bgmEnabled}
+                onChange={(e) => updateSound({ bgmVolume: Number(e.target.value) / 100 })}
+              />
+              <span className="mono" style={{ fontSize: 11, width: 34, textAlign: 'right' }}>
+                {Math.round(soundSettings.bgmVolume * 100)}%
+              </span>
+            </div>
+
+            <div
+              className="stack-row"
+              style={{ justifyContent: 'space-between', marginTop: 8, paddingTop: 10, borderTop: '1px solid var(--border)' }}
+            >
+              <div>
+                <div className="px-section-title">
+                  {isEn ? 'Sound Effects (SFX)' : 'Sound-Effekte (SFX)'}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  {isEn
+                    ? 'In-key table flips, climbing streaks & subtle machine pings.'
+                    : 'Harmonische Tisch-Sounds, steigende Streaks & dezente Automaten-Pings.'}
+                </div>
+              </div>
+              <button
+                type="button"
+                className={`btn ${soundSettings.sfxEnabled ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => updateSound({ sfxEnabled: !soundSettings.sfxEnabled })}
+              >
+                {soundSettings.sfxEnabled ? t.on : t.off}
+              </button>
+            </div>
+            <div className="px-slider-row">
+              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                {isEn ? 'Volume' : 'Lautstärke'}
+              </span>
+              <input
+                type="range"
+                className="px-range"
+                min={0}
+                max={100}
+                value={Math.round(soundSettings.sfxVolume * 100)}
+                disabled={!soundSettings.sfxEnabled}
+                onChange={(e) => updateSound({ sfxVolume: Number(e.target.value) / 100 })}
+              />
+              <span className="mono" style={{ fontSize: 11, width: 34, textAlign: 'right' }}>
+                {Math.round(soundSettings.sfxVolume * 100)}%
+              </span>
+            </div>
+          </div>
+
+          <div
+            className="stack-row"
+            style={{ justifyContent: 'space-between', borderTop: '2px solid var(--border)', paddingTop: 12 }}
+          >
             <div>
               <div className="px-section-title">{t.reducedMotionTitle}</div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>

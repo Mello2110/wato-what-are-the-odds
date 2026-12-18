@@ -1620,6 +1620,56 @@ body {
   }
 }
 
+/* Pixel Audio Controls (Options Modal) */
+.px-audio-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface-inset);
+  border: 2px solid var(--border);
+}
+
+.px-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.px-range {
+  flex: 1;
+  appearance: none;
+  height: 10px;
+  background: var(--surface-2);
+  border: 2px solid var(--border-strong);
+  outline: none;
+  cursor: pointer;
+}
+
+.px-range:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.px-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 16px;
+  background: var(--accent);
+  border: 2px solid var(--border-dark);
+  box-shadow: inset 1px 1px 0 var(--accent-hover);
+  cursor: pointer;
+}
+
+.px-range::-moz-range-thumb {
+  width: 14px;
+  height: 16px;
+  border-radius: 0;
+  background: var(--accent);
+  border: 2px solid var(--border-dark);
+  cursor: pointer;
+}
+
 /* Pixel Modals & Toasts */
 .modal-backdrop {
   position: fixed;

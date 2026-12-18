@@ -374,6 +374,8 @@ export type PixelIconName =
   | 'box'
   | 'camera'
   | 'synergy'
+  | 'soundOn'
+  | 'soundOff'
 
 export function PixelIcon({
   name,
@@ -473,6 +475,27 @@ export function PixelIcon({
           <rect x="4" y="5" width="4" height="2" fill={color} />
           <rect x="5" y="2" width="2" height="2" fill="#fde047" />
           <rect x="5" y="8" width="2" height="2" fill="#fde047" />
+        </>
+      )}
+      {name === 'soundOn' && (
+        <>
+          <rect x="1" y="4" width="2" height="4" fill={color} />
+          <rect x="3" y="3" width="2" height="6" fill={color} />
+          <rect x="5" y="2" width="2" height="8" fill={color} />
+          <rect x="8" y="4" width="1" height="4" fill={color} />
+          <rect x="10" y="2" width="1" height="8" fill={color} />
+        </>
+      )}
+      {name === 'soundOff' && (
+        <>
+          <rect x="1" y="4" width="2" height="4" fill={color} />
+          <rect x="3" y="3" width="2" height="6" fill={color} />
+          <rect x="5" y="2" width="2" height="8" fill={color} />
+          <rect x="8" y="4" width="1" height="1" fill="#fb7185" />
+          <rect x="10" y="4" width="1" height="1" fill="#fb7185" />
+          <rect x="9" y="5" width="1" height="2" fill="#fb7185" />
+          <rect x="8" y="7" width="1" height="1" fill="#fb7185" />
+          <rect x="10" y="7" width="1" height="1" fill="#fb7185" />
         </>
       )}
     </svg>
