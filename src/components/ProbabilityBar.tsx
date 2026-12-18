@@ -51,11 +51,9 @@ export function ProbabilityBar({
               ? '—'
               : `${rate.bitsPerMove.toFixed(2).replace('.', isEn ? '.' : ',')} bit/${isEn ? 'move' : 'Zug'}`}
           </div>
-          {hitCount > 0 && (
-            <div className="prob-rate-sub mono">
-              {isEn ? 'Avg' : 'Ø'} {formatPercent(rate.effectiveMoveProb)}
-            </div>
-          )}
+          <div className="prob-rate-sub mono">
+            {hitCount > 0 ? `${isEn ? 'Avg' : 'Ø'} ${formatPercent(rate.effectiveMoveProb)}` : '\u00A0'}
+          </div>
         </div>
 
         <div style={{ textAlign: 'right' }}>
@@ -66,24 +64,30 @@ export function ProbabilityBar({
         </div>
       </div>
 
-      {visibleHistory.length > 0 && (
-        <div className="history-strip" aria-label={isEn ? 'Recent moves' : 'Bisherige Züge'}>
-          {hiddenCount > 0 && (
-            <span className="history-chip" style={{ opacity: 0.7 }}>
-              +{hiddenCount}
-            </span>
-          )}
-          {visibleHistory.map((step, index) => (
-            <span
-              key={step.id}
-              className={`history-chip ${step.hit ? 'hit' : 'miss'}`}
-              title={`${t.tipLabel}: ${step.predictionLabel} | ${t.resultLabel}: ${step.outcomeLabel}`}
-            >
-              #{hiddenCount + index + 1} {step.outcomeLabel}
-            </span>
-          ))}
-        </div>
-      )}
+      <div className="history-strip" aria-label={isEn ? 'Recent moves' : 'Bisherige Züge'}>
+        {visibleHistory.length === 0 ? (
+          <span className="history-chip" style={{ opacity: 0.45 }}>
+            {isEn ? 'No moves yet' : 'Noch keine Züge'}
+          </span>
+        ) : (
+          <>
+            {hiddenCount > 0 && (
+              <span className="history-chip" style={{ opacity: 0.7 }}>
+                +{hiddenCount}
+              </span>
+            )}
+            {visibleHistory.map((step, index) => (
+              <span
+                key={step.id}
+                className={`history-chip ${step.hit ? 'hit' : 'miss'}`}
+                title={`${t.tipLabel}: ${step.predictionLabel} | ${t.resultLabel}: ${step.outcomeLabel}`}
+              >
+                #{hiddenCount + index + 1} {step.outcomeLabel}
+              </span>
+            ))}
+          </>
+        )}
+      </div>
     </section>
   )
 }
