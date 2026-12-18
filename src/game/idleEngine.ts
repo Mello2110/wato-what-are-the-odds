@@ -7,11 +7,12 @@ export type IdleEra = 'kitchen' | 'velvet' | 'gold' | 'cosmic'
 export type IdleUpgradeId =
   | 'shardAmp'
   | 'consolation'
+  | 'unlockMultiFlip'
   | 'autoRestart'
-  | 'restartSpeed'
   | 'karmaBoost'
   | 'unlockDice'
   | 'coinBot'
+  | 'restartSpeed'
   | 'missShield'
   | 'streakMomentum'
   | 'unlockCard'
@@ -43,14 +44,14 @@ export interface IdleUpgradeDef {
 }
 
 export const IDLE_UPGRADES: IdleUpgradeDef[] = [
-  // STUFE 0: Broke Omi (Manuelle Basis)
+  // STUFE 0: Broke Omi (Manuelle Basis – Start nur mit 1× Münze)
   {
     id: 'shardAmp',
     stage: 0,
     category: 'core',
     maxLevel: 50,
-    baseCost: 8,
-    costScale: 1.5,
+    baseCost: 10,
+    costScale: 1.48,
     requires: [],
     nameDe: 'Shard-Verstärker',
     nameEn: 'Shard Amplifier',
@@ -66,79 +67,79 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     stage: 0,
     category: 'core',
     maxLevel: 6,
-    baseCost: 20,
-    costScale: 2.0,
+    baseCost: 22,
+    costScale: 1.85,
     requires: [{ id: 'shardAmp', minLevel: 1 }],
     nameDe: 'Trost-Entropie',
     nameEn: 'Consolation Entropy',
-    descDe: 'Fehlversuche geben +10 % der Streak-Shards pro Stufe.',
-    descEn: 'Missed runs grant +10% of streak shards per level.',
+    descDe: 'Fehlversuche retten +15 % der Streak-Shards pro Stufe.',
+    descEn: 'Missed runs salvage +15% of streak shards per level.',
     detailDe:
-      'Auch wenn ein Run platzt, behält Omi einen Anteil der aufgebauten Serie – jeder Versuch bringt dich voran.',
+      'Auch wenn eine Serie platzt, rettet Omi bis zu 90 % der aufgebauten Streak-Shards – jeder Versuch lohnt sich.',
     detailEn:
-      'Even when a run busts, Omi salvages a share of the streak—every attempt pushes you forward.',
+      'Even when a streak busts, Omi salvages up to 90% of its shards—every attempt pays off.',
   },
-  // STUFE 1: Kleines Glück (Flow, Karma & Würfel)
+  {
+    id: 'unlockMultiFlip',
+    stage: 0,
+    category: 'unlock',
+    maxLevel: 1,
+    baseCost: 35,
+    costScale: 1,
+    requires: [{ id: 'shardAmp', minLevel: 1 }],
+    nameDe: '2× & 3× Münz-Kombo',
+    nameEn: '2× & 3× Coin Combo',
+    descDe: 'Schaltet Mehrfach-Würfe (25 % / 12,5 %) für 2–3× höhere Rate frei.',
+    descEn: 'Unlocks multi-flips (25% / 12.5%) for 2–3× higher Risk Rate.',
+    detailDe:
+      'Statt nur 1× (1,0 bit) kannst du jetzt 2× (2,0 bit) oder 3× (3,0 bit) in einem Zug wetten – massiver Schub für den Rate-Multiplikator!',
+    detailEn:
+      'Instead of 1× (1.0 bit), bet 2× (2.0 bit) or 3× (3.0 bit) in a single move—huge boost to your Rate Multiplier!',
+  },
+  // STUFE 1: Kleines Glück (Sofort-Flow, Karma & Würfel)
   {
     id: 'autoRestart',
     stage: 1,
     category: 'automation',
     maxLevel: 1,
-    baseCost: 40,
+    baseCost: 55,
     costScale: 1,
     requires: [
-      { id: 'shardAmp', minLevel: 2 },
       { id: 'consolation', minLevel: 1 },
+      { id: 'unlockMultiFlip', minLevel: 1 },
     ],
-    nameDe: 'Auto-Restart',
-    nameEn: 'Auto-Restart',
-    descDe: 'Startet deinen Tisch nach einem Miss automatisch neu (2,0s).',
-    descEn: 'Automatically resets your table after a miss (2.0s).',
+    nameDe: 'Sofort-Flow (1-Klick)',
+    nameEn: 'Instant Flow (1-Click)',
+    descDe: 'Kein Sperren nach Miss: 1 Klick startet sofort neuen Run + Wurf!',
+    descEn: 'No lock on miss: 1 click immediately starts a fresh run + roll!',
     detailDe:
-      'Kein nerviges Klicken mehr nach jedem Miss: Nach einem kurzen Countdown ist der Tisch direkt wieder wurfbereit.',
+      'Entfernt den lästigen Neustart-Zwischenklick komplett. Nach einem Miss kannst du sofort ohne Unterbrechung weiterwerfen.',
     detailEn:
-      'No more tedious clicking after misses: a short countdown resets your table automatically.',
-  },
-  {
-    id: 'restartSpeed',
-    stage: 1,
-    category: 'automation',
-    maxLevel: 10,
-    baseCost: 55,
-    costScale: 1.65,
-    requires: [{ id: 'autoRestart', minLevel: 1 }],
-    nameDe: 'Turbo-Restart',
-    nameEn: 'Turbo Restart',
-    descDe: 'Verkürzt Auto-Restart von 2,0s schrittweise bis auf 0,1s.',
-    descEn: 'Cuts Auto-Restart delay from 2.0s down to 0.1s.',
-    detailDe:
-      'Skaliert den Auto-Restart-Prozess um ~28 % pro Stufe – sorgt für extrem flüssiges Klicken.',
-    detailEn:
-      'Accelerates the Auto-Restart cycle by ~28% per level for ultra-snappy play.',
+      'Removes the extra restart click completely. After a miss, your next click rolls immediately into a fresh run.',
   },
   {
     id: 'karmaBoost',
     stage: 1,
     category: 'core',
     maxLevel: 10,
-    baseCost: 65,
-    costScale: 1.85,
+    baseCost: 80,
+    costScale: 1.8,
     requires: [{ id: 'autoRestart', minLevel: 1 }],
     nameDe: 'Omis Kaffeekränzchen',
     nameEn: "Omi's Tea Circle",
-    descDe: 'Jede freigeschaltete Errungenschaft gibt +4 % Shards pro Stufe.',
-    descEn: 'Each unlocked achievement grants +4% Shards per level.',
+    descDe: 'Jede freigeschaltete Errungenschaft gibt +5 % Shards pro Stufe.',
+    descEn: 'Each unlocked achievement grants +5% Shards per level.',
     detailDe:
-      'Wandelt Omis gesammelte Erfolge (Karma) in einen globalen Produktions-Multiplikator um – wie Milch in Cookie Clicker!',
+      'Wandelt Omis gesammelte Erfolge (Karma) in einen globalen Multiplikator für Tisch & Maschinen um.',
     detailEn:
-      "Converts Omi's unlocked achievements (Karma) into a global production multiplier!",
+      "Converts Omi's unlocked achievements (Karma) into a global multiplier for table & machines.",
   },
   {
     id: 'unlockDice',
     stage: 1,
     category: 'unlock',
     maxLevel: 1,
-    baseCost: 90,
+    baseCost: 110,
     costScale: 1,
     requires: [{ id: 'autoRestart', minLevel: 1 }],
     nameDe: 'Würfel-Tisch freischalten',
@@ -146,17 +147,17 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     descDe: 'Schaltet W4/W6/W20 am manuellen Tisch frei (hohe Risiko-Rate!).',
     descEn: 'Unlocks d4/d6/d20 on your manual table (high Risk Rate!).',
     detailDe:
-      'Mit dem Würfel kannst du deutlich höhere bit/Zug-Raten (bis 4,32 bit auf W20) erzielen und deinen Rate-Multiplikator sprengen.',
+      'Mit dem Würfel erreichst du 2,58 bit (W6) bis 4,32 bit (W20) pro Zug – ideal für den Sprung in Stufe 2.',
     detailEn:
-      'Dice allow much higher bit/move rates (up to 4.32 bits on d20), supercharging your Rate Multiplier.',
+      'Dice reach 2.58 bits (d6) up to 4.32 bits (d20) per move—ideal for jumping into Stage 2.',
   },
-  // STUFE 2: Breakpoint – Maschinen-Rack & Schutz
+  // STUFE 2: Breakpoint – Maschinen-Rack & Turbo-Reset
   {
     id: 'coinBot',
     stage: 2,
     category: 'automation',
     maxLevel: 20,
-    baseCost: 130,
+    baseCost: 150,
     costScale: 1.72,
     requires: [{ id: 'unlockDice', minLevel: 1 }],
     nameDe: 'Münz-Automat',
@@ -164,9 +165,26 @@ export const IDLE_UPGRADES: IdleUpgradeDef[] = [
     descDe: 'Schaltet Maschine #1 im Rack ein (läuft völlig unabhängig!).',
     descEn: 'Powers on Machine #1 in the Rack (runs completely independently!).',
     detailDe:
-      'Dein erster Hintergrund-Automat mit eigenem Pixel-Display im Maschinen-Rack. Blockiert niemals deinen manuellen Spieltisch!',
+      'Dein erster Hintergrund-Automat mit eigenem Pixel-Display. Nach einem Miss braucht er eine kurze Reset-Pause (mit Turbo-Reset beschleunigbar).',
     detailEn:
-      'Your first background automaton with its own pixel display in the Machine Rack. Never blocks your manual table!',
+      'Your first background automaton with its own pixel display. After a miss it has a short reset cooldown (accelerated by Turbo Reset).',
+  },
+  {
+    id: 'restartSpeed',
+    stage: 2,
+    category: 'automation',
+    maxLevel: 10,
+    baseCost: 190,
+    costScale: 1.65,
+    requires: [{ id: 'coinBot', minLevel: 1 }],
+    nameDe: 'Maschinen-Turbo-Reset',
+    nameEn: 'Machine Turbo Reset',
+    descDe: 'Verkürzt die Reset-Pause aller Maschinen nach einem Miss (2,8s → 0,15s).',
+    descEn: 'Cuts the reset cooldown of all machines after a miss (2.8s → 0.15s).',
+    detailDe:
+      'Jede Maschine im Rack pausiert nach einem Fehlversuch kurz zum Neustarten. Turbo-Reset beschleunigt diesen Prozess massiv für alle Automaten!',
+    detailEn:
+      'Every machine in the Rack pauses briefly to reset after a miss. Turbo Reset slashes this downtime for all automatons!',
   },
   {
     id: 'missShield',
@@ -577,14 +595,14 @@ export const MECHANIC_POPUPS: Record<string, MechanicPopupDef> = {
   },
   autoRestart: {
     id: 'autoRestart',
-    titleDe: 'Stufe 1: Auto-Restart aktiv!',
-    titleEn: 'Stage 1: Auto-Restart Active!',
+    titleDe: 'Stufe 1: Sofort-Flow aktiv!',
+    titleEn: 'Stage 1: Instant Flow Active!',
     badgeDe: 'Stufe 1 · Kleines Glück',
     badgeEn: 'Stage 1 · Small Fortune',
     bodyDe:
-      'Nach einem Miss läuft jetzt ein 2,0s-Countdown und dein Tisch startet automatisch neu. Mit „Turbo-Restart“ beschleunigst du das bis auf 0,1s – und der Würfel-Tisch ist jetzt freischaltbar!',
+      'Dein Spieltisch sperrt nach einem Miss nicht mehr! Ein einziger Klick auf „Münze werfen“ oder „Würfeln“ startet sofort den neuen Run – doppeltes Spieltempo. Jetzt kannst du den Würfel-Tisch und Omis Kaffeekränzchen freischalten!',
     bodyEn:
-      'After a miss, a 2.0s countdown now resets your table automatically. Upgrade "Turbo Restart" down to 0.1s—and the Dice Table is now ready to unlock!',
+      'Your table no longer locks on a miss! A single click immediately starts a fresh run and rolls—double the pace. You can now unlock the Dice Table and Omi’s Tea Circle!',
     tipDe: 'Schalte den Würfel-Tisch frei, um viel höhere bit/Zug-Raten zu erzielen.',
     tipEn: 'Unlock the Dice Table to reach much higher bit/move rates.',
   },
@@ -651,6 +669,7 @@ export interface BotMachineState {
   enabled: boolean
   strategy: BotStrategy
   timerSec: number
+  resetCooldownLeft: number
   currentProbability: number
   currentHits: number
   lastOutcome: string
@@ -691,6 +710,7 @@ function createBotMachine(strategy: BotStrategy): BotMachineState {
     enabled: true,
     strategy,
     timerSec: 0,
+    resetCooldownLeft: 0,
     currentProbability: 1,
     currentHits: 0,
     lastOutcome: '',
@@ -724,6 +744,7 @@ export function createInitialIdleState(nowMs = Date.now()): IdleState {
     upgrades: {
       shardAmp: 0,
       consolation: 0,
+      unlockMultiFlip: 0,
       autoRestart: 0,
       restartSpeed: 0,
       karmaBoost: 0,
@@ -785,7 +806,7 @@ export function getUpgradeCost(def: IdleUpgradeDef, currentLevel: number): numbe
 }
 
 export function getAutoRestartDelaySec(restartSpeedLevel: number): number {
-  return Math.max(0.1, 2.0 * Math.pow(0.72, restartSpeedLevel))
+  return Math.max(0.15, 2.8 * Math.pow(0.74, restartSpeedLevel))
 }
 
 export function getCharmBonus(charm: CharmId): {
@@ -813,7 +834,7 @@ export function getCharmBonus(charm: CharmId): {
 
 export function getKarmaMultiplier(state: IdleState): number {
   if (state.upgrades.karmaBoost <= 0) return 1
-  return 1 + state.unlockedAchievements.length * 0.04 * state.upgrades.karmaBoost
+  return 1 + state.unlockedAchievements.length * 0.05 * state.upgrades.karmaBoost
 }
 
 export function getBotIntervalSec(game: GameId, level: number, charm: CharmId): number {
@@ -1012,7 +1033,7 @@ export function performManualIdlePlay(
   }
 
   next.runsCompleted += 1
-  const consolationPct = Math.min(0.6, next.upgrades.consolation * 0.1)
+  const consolationPct = Math.min(0.9, next.upgrades.consolation * 0.15)
   const consolationShards = next.manual.streakShards * consolationPct
   if (consolationShards > 0) {
     next.shards += consolationShards
@@ -1020,9 +1041,17 @@ export function performManualIdlePlay(
     next.lifetimeShards += consolationShards
   }
 
-  next.manual.runEnded = true
-  next.manual.autoRestartTimerLeft =
-    next.upgrades.autoRestart > 0 ? getAutoRestartDelaySec(next.upgrades.restartSpeed) : 0
+  // Instant Flow (autoRestart >= 1): immediately resets streak & stays unlocked for 1-click rolling!
+  if (next.upgrades.autoRestart > 0) {
+    next.manual.probability = 1
+    next.manual.hits = 0
+    next.manual.streakShards = 0
+    next.manual.runEnded = false
+    next.manual.autoRestartTimerLeft = 0
+  } else {
+    next.manual.runEnded = true
+    next.manual.autoRestartTimerLeft = 0
+  }
   next.manual.lastCalc = {
     baseBits: 0,
     rateMult: 1,
@@ -1069,7 +1098,11 @@ export function buyIdleUpgrade(prev: IdleState, id: IdleUpgradeId): IdleState {
     next.shieldCooldownLeft = 0
   }
   if (id === 'autoRestart' && next.manual.runEnded) {
-    next.manual.autoRestartTimerLeft = getAutoRestartDelaySec(next.upgrades.restartSpeed)
+    next.manual.runEnded = false
+    next.manual.probability = 1
+    next.manual.hits = 0
+    next.manual.streakShards = 0
+    next.manual.autoRestartTimerLeft = 0
   }
   evaluateBucketAndAchievements(next)
   return next
@@ -1164,6 +1197,12 @@ export function tickIdleState(
     const bot = next.bots[game]
     if (level <= 0 || !bot.enabled) continue
 
+    // Machine reset cooldown after a miss (scaled down by Turbo-Reset!)
+    if (bot.resetCooldownLeft > 0) {
+      bot.resetCooldownLeft = Math.max(0, bot.resetCooldownLeft - deltaSeconds)
+      continue
+    }
+
     const interval = getBotIntervalSec(game, level, charm)
     bot.timerSec += deltaSeconds
     const stepsDue = Math.floor(bot.timerSec / interval)
@@ -1218,6 +1257,8 @@ export function tickIdleState(
           bot.lastHit = false
           bot.lastShards = 0
           bot.lastOutcome = 'Miss'
+          bot.resetCooldownLeft = getAutoRestartDelaySec(next.upgrades.restartSpeed)
+          break
         }
       }
     } else {

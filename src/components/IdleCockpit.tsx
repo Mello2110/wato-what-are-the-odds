@@ -168,7 +168,7 @@ export function IdleCockpit({
   const handlePlayCoin = () => {
     if (state.manual.runEnded || coinSides.length === 0) return
     triggerAnim()
-    const seq = Array.from({ length: coinCount }, () => coinSides)
+    const seq = Array.from({ length: state.upgrades.unlockMultiFlip > 0 ? coinCount : 1 }, () => coinSides)
     const res = evaluateCoinSequence(seq)
     setLastCoinFace(res.outcomes[res.outcomes.length - 1] ?? 'Kopf')
     const step: RunStep = {
@@ -272,7 +272,9 @@ export function IdleCockpit({
     onManualRestart()
   }
 
-  const coinPreviewProb = Math.pow(coinSides.length / 2, coinCount)
+  const multiFlipUnlocked = state.upgrades.unlockMultiFlip > 0
+  const effectiveCoinCount: 1 | 2 | 3 = multiFlipUnlocked ? coinCount : 1
+  const coinPreviewProb = Math.pow(coinSides.length / 2, effectiveCoinCount)
   const dicePreviewProb = diceSelected.length / diceSides
   const cardPreviewProb = getCardPredictionProbability({
     type: cardMode,
@@ -484,8 +486,8 @@ export function IdleCockpit({
             </div>
 
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {state.manual.runEnded && state.upgrades.autoRestart > 0
-                ? `Auto-Restart: ${state.manual.autoRestartTimerLeft.toFixed(1)}s`
+              {state.upgrades.autoRestart > 0
+                ? `⚡ ${isEn ? 'Instant Flow' : 'Sofort-Flow'} · ${isEn ? 'Streak' : 'Serie'}: ${state.manual.hits}`
                 : `${isEn ? 'Manual Streak' : 'Tisch-Serie'}: ${state.manual.hits}`}
             </div>
           </div>
@@ -564,17 +566,27 @@ export function IdleCockpit({
             <div className="cockpit-controls">
               <div className="stack-row" style={{ justifyContent: 'space-between' }}>
                 <div className="choice-grid">
-                  {([1, 2, 3] as const).map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      className={`choice-btn ${coinCount === n ? 'selected' : ''}`}
-                      disabled={state.manual.runEnded}
-                      onClick={() => setCoinCount(n)}
-                    >
-                      {n}× {isEn ? 'Flip' : 'Wurf'}
-                    </button>
-                  ))}
+                  {([1, 2, 3] as const).map((n) => {
+                    const locked = n > 1 && !multiFlipUnlocked
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        className={`choice-btn ${effectiveCoinCount === n ? 'selected' : ''}`}
+                        disabled={state.manual.runEnded || locked}
+                        title={
+                          locked
+                            ? isEn
+                              ? 'Unlock "2× & 3× Coin Combo" in Shop'
+                              : '„2× & 3× Münz-Kombo“ im Shop freischalten'
+                            : undefined
+                        }
+                        onClick={() => setCoinCount(n)}
+                      >
+                        {locked ? `🔒 ${n}×` : `${n}× ${isEn ? 'Flip' : 'Wurf'}`}
+                      </button>
+                    )
+                  })}
                 </div>
                 <div className="choice-grid">
                   {(['Kopf', 'Zahl'] as CoinSide[]).map((side) => {
@@ -838,10 +850,14 @@ export function IdleCockpit({
                           {bot.lastFace || '—'}
                         </div>
                         <div
-                          className={`history-chip ${bot.lastHit ? 'hit' : 'miss'}`}
+                          className={`history-chip ${
+                            bot.resetCooldownLeft > 0 ? 'miss' : bot.lastHit ? 'hit' : 'miss'
+                          }`}
                           style={{ padding: '1px 6px', fontSize: 11 }}
                         >
-                          {bot.lastOutcome || (isEn ? 'Idle' : 'Bereit')}
+                          {bot.resetCooldownLeft > 0
+                            ? `Reset ${bot.resetCooldownLeft.toFixed(1)}s`
+                            : bot.lastOutcome || (isEn ? 'Idle' : 'Bereit')}
                         </div>
                         {bot.lastShards > 0 && (
                           <div className="mono" style={{ fontSize: 11, color: 'var(--accent-hover)' }}>
