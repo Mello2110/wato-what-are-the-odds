@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { IdleCockpit } from './components/IdleCockpit'
 import { Modal } from './components/Modal'
-import { PixelCoinSprite, PixelOmiPortrait } from './components/PixelArt'
+import {
+  PixelAchievementBadge,
+  PixelCoinSprite,
+  PixelIcon,
+  PixelOmiPortrait,
+  PixelTrophySprite,
+} from './components/PixelArt'
 import type { AscentPerkId, CompanionId } from './game/companions'
 import { createFastRng, formatCompact } from './game/engine'
 import { TRANSLATIONS, type Lang } from './game/i18n'
@@ -24,9 +30,11 @@ import {
   settleTaxCrisisWithShards,
   tickIdleState,
   toggleEquipCompanion,
+  TROPHY_DEFS,
   type BotStrategy,
   type IdleState,
   type IdleUpgradeId,
+  type TrophyId,
 } from './game/idleEngine'
 import {
   authenticatePlayer,
@@ -474,7 +482,7 @@ export function App() {
 
   return (
     <div className={`px-shell ${session ? 'px-shell-cockpit' : ''}`}>
-      {/* Pixel-Art Topbar */}
+      {/* Pixel-Art Topbar with Pokémon-Style Trophy Badge Case */}
       <header className="px-topbar">
         <div className="px-brand">
           <PixelCoinSprite side="Kopf" size={30} era={era} />
@@ -486,10 +494,45 @@ export function App() {
           </div>
         </div>
 
+        {session && (
+          <div
+            className="px-badge-case"
+            aria-label={isEn ? 'Trophy Badges' : 'Trophäen-Orden'}
+          >
+            {(
+              [
+                'croissant',
+                'coin_gold',
+                'ticket',
+                'dollar',
+                'camera',
+                'crown',
+                'crystal',
+              ] as TrophyId[]
+            ).map((tid) => {
+              const owned = idleState.unlockedTrophies.includes(tid)
+              const def = TROPHY_DEFS[tid]
+              return (
+                <div
+                  key={tid}
+                  className={`px-badge-slot ${owned ? 'owned' : 'silhouette'}`}
+                  title={
+                    owned
+                      ? `${isEn ? def.nameEn : def.nameDe} — ${isEn ? def.descEn : def.descDe}`
+                      : `${isEn ? 'Locked Trophy' : 'Gesperrte Trophäe'}: ${isEn ? def.descEn : def.descDe}`
+                  }
+                >
+                  <PixelTrophySprite id={tid} size={22} />
+                </div>
+              )
+            })}
+          </div>
+        )}
+
         <div className="stack-row">
           {session && (
             <span className="px-player-badge">
-              <span>★</span>
+              <PixelIcon name="star" size={11} color="var(--accent-hover)" />
               <span>{session.playerName}</span>
             </span>
           )}
@@ -507,7 +550,10 @@ export function App() {
                 className="btn btn-secondary"
                 onClick={() => setAchievementsOpen(true)}
               >
-                ★ {idleState.unlockedAchievements.length}/{ALL_IDLE_ACHIEVEMENTS.length}
+                <PixelIcon name="star" size={12} color="var(--accent-hover)" />
+                <span>
+                  {idleState.unlockedAchievements.length}/{ALL_IDLE_ACHIEVEMENTS.length}
+                </span>
               </button>
               <button
                 type="button"
@@ -794,10 +840,16 @@ export function App() {
                     background: done ? 'var(--mint-bg)' : undefined,
                   }}
                 >
+                  <PixelAchievementBadge
+                    category={ach.category}
+                    tier={ach.tier}
+                    unlocked={done}
+                    size={32}
+                  />
                   <div className="idle-upgrade-info">
                     <div className="idle-upgrade-title">
-                      <span>{done ? '★' : '🔒'}</span>
                       <span>{isEn ? ach.titleEn : ach.titleDe}</span>
+                      <span className="idle-lvl-badge">T{ach.tier}</span>
                     </div>
                     <p className="idle-upgrade-desc">{isEn ? ach.descEn : ach.descDe}</p>
                   </div>

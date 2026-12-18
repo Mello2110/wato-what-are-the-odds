@@ -27,12 +27,17 @@ import {
   type IdleUpgradeId,
 } from '../game/idleEngine'
 import type { CharmId, GameId } from '../game/types'
+import { PixelCompanionSprite, PixelIcon } from './PixelArt'
+
+export type IdlePanelTab = 'upgrades' | 'automation' | 'strategy' | 'prestige'
 
 interface IdlePanelProps {
   state: IdleState
   equippedCharm: CharmId
   unlockedCharms: CharmId[]
   lang: Lang
+  activeTab: IdlePanelTab
+  onTabChange: (tab: IdlePanelTab) => void
   onBuyUpgrade: (id: IdleUpgradeId) => void
   onToggleBot: (game: GameId) => void
   onSetBotStrategy: (game: GameId, strategy: BotStrategy) => void
@@ -42,8 +47,6 @@ interface IdlePanelProps {
   onPrestige: () => void
   onOpenHelp?: () => void
 }
-
-type IdleTab = 'upgrades' | 'automation' | 'strategy' | 'prestige'
 
 interface InspectorInfo {
   category: string
@@ -139,6 +142,8 @@ export function IdlePanel({
   equippedCharm,
   unlockedCharms,
   lang,
+  activeTab: tab,
+  onTabChange: setTab,
   onBuyUpgrade,
   onToggleBot,
   onSetBotStrategy,
@@ -149,7 +154,6 @@ export function IdlePanel({
   onOpenHelp,
 }: IdlePanelProps) {
   const isEn = lang === 'en'
-  const [tab, setTab] = useState<IdleTab>('upgrades')
   const [hoveredInfo, setHoveredInfo] = useState<InspectorInfo | null>(null)
   const [justBoughtId, setJustBoughtId] = useState<string | null>(null)
 
@@ -479,7 +483,8 @@ export function IdlePanel({
               >
                 <div className="idle-upgrade-info">
                   <div className="idle-upgrade-title">
-                    <span>🔒 {isEn ? nextLockedUpgrade.nameEn : nextLockedUpgrade.nameDe}</span>
+                    <PixelIcon name="lock" size={12} color="var(--text-dim)" />
+                    <span>{isEn ? nextLockedUpgrade.nameEn : nextLockedUpgrade.nameDe}</span>
                   </div>
                   <p className="idle-upgrade-desc mono" style={{ fontSize: 11 }}>
                     {isEn ? 'Requires' : 'Benötigt'}: {formatReqLabel(nextLockedUpgrade)}
@@ -584,8 +589,9 @@ export function IdlePanel({
                 {maxCompanionSlots})
               </div>
               {state.auditPenaltyLeft > 0 && (
-                <span className="history-chip miss" style={{ fontSize: 10 }}>
-                  🔒 {isEn ? 'Audit lock' : 'Prüf-Sperre'}
+                <span className="history-chip miss stack-row" style={{ fontSize: 10, gap: 4 }}>
+                  <PixelIcon name="lock" size={10} />
+                  <span>{isEn ? 'Audit lock' : 'Prüf-Sperre'}</span>
                 </span>
               )}
             </div>
@@ -594,7 +600,8 @@ export function IdlePanel({
               <div className="idle-upgrade-item idle-upgrade-locked">
                 <div className="idle-upgrade-info">
                   <div className="idle-upgrade-title">
-                    🔒 {isEn ? 'Companion Guild' : 'Begleiter-Gilde'}
+                    <PixelIcon name="lock" size={12} color="var(--text-dim)" />
+                    <span>{isEn ? 'Companion Guild' : 'Begleiter-Gilde'}</span>
                   </div>
                   <p className="idle-upgrade-desc">
                     {isEn
@@ -607,8 +614,9 @@ export function IdlePanel({
               <>
                 {activeSynergies.length > 0 && (
                   <div className="idle-bot-card" style={{ borderColor: 'var(--accent-border)' }}>
-                    <div className="px-section-title">
-                      {isEn ? 'Active Synergies' : 'Aktive Synergien'}
+                    <div className="px-section-title stack-row" style={{ gap: 5 }}>
+                      <PixelIcon name="bolt" size={12} color="var(--accent-hover)" />
+                      <span>{isEn ? 'Active Synergies' : 'Aktive Synergien'}</span>
                     </div>
                     {activeSynergies.map((syn) => (
                       <div key={syn.id} style={{ fontSize: 11, color: 'var(--mint)' }}>
@@ -619,7 +627,7 @@ export function IdlePanel({
                   </div>
                 )}
 
-                <div className="choice-grid" style={{ gap: 6 }}>
+                <div className="companion-picker-grid">
                   {COMPANIONS.map((comp) => {
                     const unlocked = isCompanionUnlocked(state, comp.id)
                     const equipped = state.equippedCompanions.includes(comp.id)
@@ -627,12 +635,8 @@ export function IdlePanel({
                       <button
                         key={comp.id}
                         type="button"
-                        className={`choice-btn ${equipped ? 'selected' : ''}`}
-                        style={{
-                          padding: '6px 9px',
-                          fontSize: 11,
-                          opacity: unlocked ? 1 : 0.45,
-                        }}
+                        className={`choice-btn companion-pick-btn ${equipped ? 'selected' : ''}`}
+                        style={{ opacity: unlocked ? 1 : 0.48 }}
                         disabled={!unlocked || state.auditPenaltyLeft > 0}
                         onClick={() => onToggleCompanion(comp.id)}
                         onMouseEnter={() =>
@@ -644,7 +648,7 @@ export function IdlePanel({
                               : isEn
                                 ? 'Locked Companion'
                                 : 'Gesperrter Begleiter',
-                            title: `${comp.icon} ${isEn ? comp.nameEn : comp.nameDe}`,
+                            title: isEn ? comp.nameEn : comp.nameDe,
                             body: isEn ? comp.effectEn : comp.effectDe,
                             meta: unlocked
                               ? equipped
@@ -659,7 +663,12 @@ export function IdlePanel({
                         }
                         onMouseLeave={() => setHoveredInfo(null)}
                       >
-                        {comp.icon} {isEn ? comp.nameEn.split(' ').slice(-1)[0] : comp.nameDe.split(' ').slice(-1)[0]}
+                        <PixelCompanionSprite id={comp.id} size={26} />
+                        <span>
+                          {isEn
+                            ? comp.nameEn.split(' ').slice(-1)[0]
+                            : comp.nameDe.split(' ').slice(-1)[0]}
+                        </span>
                       </button>
                     )
                   })}
@@ -791,7 +800,14 @@ export function IdlePanel({
                     disabled={!canBuy}
                     onClick={() => onBuyAscentPerk(perk.id)}
                   >
-                    {owned ? '✓' : `${perk.costCores} ★`}
+                    {owned ? (
+                      <PixelIcon name="check" size={12} />
+                    ) : (
+                      <span className="stack-row" style={{ gap: 4 }}>
+                        <span>{perk.costCores}</span>
+                        <PixelIcon name="star" size={11} />
+                      </span>
+                    )}
                   </button>
                 </div>
               )

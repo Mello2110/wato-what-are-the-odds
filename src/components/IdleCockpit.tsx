@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import type { AscentPerkId, CompanionId } from '../game/companions'
+import {
+  COMPANIONS,
+  getActiveSynergies,
+  type AscentPerkId,
+  type CompanionId,
+} from '../game/companions'
 import {
   CARD_SUITS,
   evaluateCardDraw,
@@ -17,12 +22,11 @@ import {
   getCurrentEra,
   getDiceMaxSidesForIdle,
   getKarmaMultiplier,
-  TROPHY_DEFS,
+  getMaxCompanionSlots,
   type BotStrategy,
   type IdleEra,
   type IdleState,
   type IdleUpgradeId,
-  type TrophyId,
 } from '../game/idleEngine'
 import type {
   CardColor,
@@ -34,13 +38,14 @@ import type {
   RunStep,
 } from '../game/types'
 import { GameActionButton } from './GameActionButton'
-import { IdlePanel } from './IdlePanel'
+import { IdlePanel, type IdlePanelTab } from './IdlePanel'
 import {
   PixelCardSprite,
   PixelCoinSprite,
+  PixelCompanionSprite,
   PixelDiceSprite,
+  PixelIcon,
   PixelOmiPortrait,
-  PixelTrophySprite,
 } from './PixelArt'
 import { ProbabilityBar } from './ProbabilityBar'
 
@@ -72,42 +77,24 @@ interface IdleCockpitProps {
   onOpenHelp: () => void
 }
 
-const ERA_META: Record<IdleEra, { de: string; en: string; shelfDe: string; shelfEn: string }> = {
+const ERA_META: Record<IdleEra, { de: string; en: string }> = {
   kitchen: {
     de: 'Ära 1 · Küchentisch',
     en: 'Era 1 · Kitchen Table',
-    shelfDe: 'Holz-Ruhmregal',
-    shelfEn: 'Wooden Trophy Shelf',
   },
   velvet: {
     de: 'Ära 2 · Samt-Salon',
     en: 'Era 2 · Velvet Salon',
-    shelfDe: 'Mahagoni-Vitrine',
-    shelfEn: 'Mahogany Cabinet',
   },
   gold: {
     de: 'Ära 3 · Gold-Tresor',
     en: 'Era 3 · Gold Vault',
-    shelfDe: 'Goldener Tresor-Schrank',
-    shelfEn: 'Golden Vault Shelf',
   },
   cosmic: {
     de: 'Ära 4 · Kosmos-Labor',
     en: 'Era 4 · Cosmic Lab',
-    shelfDe: 'Paradox-Schwebekammer',
-    shelfEn: 'Paradox Chamber',
   },
 }
-
-const ALL_TROPHIES: TrophyId[] = [
-  'croissant',
-  'coin_gold',
-  'ticket',
-  'dollar',
-  'camera',
-  'crown',
-  'crystal',
-]
 
 export function IdleCockpit({
   state,
@@ -157,7 +144,8 @@ export function IdleCockpit({
     isRed: true,
   })
 
-  const [hoveredTrophy, setHoveredTrophy] = useState<TrophyId | null>(null)
+  const [hoveredCompSlot, setHoveredCompSlot] = useState<number | null>(null)
+  const [panelTab, setPanelTab] = useState<IdlePanelTab>('upgrades')
 
   const diceUnlocked = state.upgrades.unlockDice > 0
   const cardUnlocked = state.upgrades.unlockCard > 0
@@ -318,6 +306,8 @@ export function IdleCockpit({
 
   const availableDiceSizes = getDiceMaxSidesForIdle(state)
   const calc = state.manual.lastCalc
+  const maxCompSlots = getMaxCompanionSlots(state)
+  const activeSynergies = getActiveSynergies(state.equippedCompanions)
 
   return (
     <div className="wato-cockpit" data-idle-era={era}>
@@ -374,7 +364,7 @@ export function IdleCockpit({
               const done = state.checkedBucketIds.includes(item.id)
               return (
                 <div key={item.id} className={`bucket-row ${done ? 'done' : ''}`}>
-                  <span>{done ? '☑' : '☐'}</span>
+                  <PixelIcon name={done ? 'check' : 'box'} size={12} />
                   <span style={{ flex: 1 }}>{isEn ? item.titleEn : item.titleDe}</span>
                   <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
                     {formatCompact(item.costShards, lang)}
@@ -385,34 +375,56 @@ export function IdleCockpit({
           </div>
         </div>
 
-        {/* Pixel-Art Trophy Shelf (Omis Ruhmregal) */}
-        <div className={`px-card trophy-shelf trophy-shelf-${era}`}>
-          <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-            <span className="px-section-title">{isEn ? eraMeta.shelfEn : eraMeta.shelfDe}</span>
+        {/* Omi's Companion Team Slots (Replaces Trophy Shelf in Left Column!) */}
+        <div className="px-card companion-deck">
+          <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+            <span className="px-section-title">
+              {isEn ? "Omi's Companions" : 'Omis Begleiter'}
+            </span>
             <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              {state.unlockedTrophies.length}/{ALL_TROPHIES.length}
+              {state.equippedCompanions.length}/{maxCompSlots}
             </span>
           </div>
 
-          <div className="trophy-grid">
-            {ALL_TROPHIES.map((tid) => {
-              const owned = state.unlockedTrophies.includes(tid)
-              const def = TROPHY_DEFS[tid]
+          <div className="companion-slot-grid">
+            {[0, 1, 2].map((slotIdx) => {
+              const unlocked = slotIdx < maxCompSlots
+              const compId = state.equippedCompanions[slotIdx]
+              const compDef = compId ? COMPANIONS.find((c) => c.id === compId) : null
               return (
                 <button
-                  key={tid}
+                  key={slotIdx}
                   type="button"
-                  className={`trophy-slot ${owned ? 'owned' : 'locked'}`}
-                  onMouseEnter={() => setHoveredTrophy(tid)}
-                  onMouseLeave={() => setHoveredTrophy(null)}
-                  title={isEn ? def.nameEn : def.nameDe}
+                  className={`companion-slot-btn ${compDef ? 'filled' : unlocked ? 'open' : 'locked'}`}
+                  onClick={() => setPanelTab('strategy')}
+                  onMouseEnter={() => setHoveredCompSlot(slotIdx)}
+                  onMouseLeave={() => setHoveredCompSlot(null)}
                 >
-                  {owned ? (
-                    <PixelTrophySprite id={tid} size={34} />
+                  {compDef ? (
+                    <>
+                      <PixelCompanionSprite id={compDef.id} size={42} />
+                      <span className="companion-slot-name">
+                        {isEn
+                          ? compDef.nameEn.split(' ').slice(-1)[0]
+                          : compDef.nameDe.split(' ').slice(-1)[0]}
+                      </span>
+                    </>
+                  ) : unlocked ? (
+                    <>
+                      <span className="mono" style={{ fontSize: 18, color: 'var(--accent-hover)' }}>
+                        +
+                      </span>
+                      <span className="companion-slot-name">
+                        {isEn ? 'Equip' : 'Wählen'}
+                      </span>
+                    </>
                   ) : (
-                    <span className="mono" style={{ fontSize: 14, opacity: 0.35 }}>
-                      ?
-                    </span>
+                    <>
+                      <PixelIcon name="lock" size={18} color="var(--text-dim)" />
+                      <span className="companion-slot-name">
+                        {slotIdx === 0 ? 'Ascent 1' : slotIdx === 1 ? 'Ascent-Tree' : 'Endgame'}
+                      </span>
+                    </>
                   )}
                 </button>
               )
@@ -420,26 +432,59 @@ export function IdleCockpit({
           </div>
 
           <div className="trophy-caption">
-            {hoveredTrophy ? (
+            {hoveredCompSlot !== null ? (
+              (() => {
+                const cId = state.equippedCompanions[hoveredCompSlot]
+                const def = cId ? COMPANIONS.find((c) => c.id === cId) : null
+                if (def) {
+                  return (
+                    <>
+                      <strong>{isEn ? def.nameEn : def.nameDe}</strong>
+                      <span>{isEn ? def.effectEn : def.effectDe}</span>
+                    </>
+                  )
+                }
+                return hoveredCompSlot < maxCompSlots ? (
+                  <>
+                    <strong>{isEn ? 'Open Slot' : 'Freier Begleiter-Slot'}</strong>
+                    <span>
+                      {isEn
+                        ? 'Click to open the Build tab and equip a Companion.'
+                        : 'Klicken, um im Tab „Build“ einen Begleiter auszurüsten.'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <strong>{isEn ? 'Locked Slot' : 'Gesperrter Slot'}</strong>
+                    <span>
+                      {hoveredCompSlot === 0
+                        ? isEn
+                          ? 'Unlocks after your 1st Ascent.'
+                          : 'Wird ab dem 1. Ascent freigeschaltet.'
+                        : isEn
+                          ? 'Unlock in the Ascension Skill Tree.'
+                          : 'Im Ascension-Skill-Tree (Tab „Ascent“) freischaltbar.'}
+                    </span>
+                  </>
+                )
+              })()
+            ) : activeSynergies.length > 0 ? (
               <>
-                <strong>
-                  {state.unlockedTrophies.includes(hoveredTrophy)
-                    ? isEn
-                      ? TROPHY_DEFS[hoveredTrophy].nameEn
-                      : TROPHY_DEFS[hoveredTrophy].nameDe
-                    : isEn
-                      ? 'Undiscovered Trophy'
-                      : 'Unentdeckte Trophäe'}
+                <strong style={{ color: 'var(--mint)' }}>
+                  {isEn ? 'Synergy Active:' : 'Synergie aktiv:'}{' '}
+                  {isEn ? activeSynergies[0].nameEn : activeSynergies[0].nameDe}
                 </strong>
-                <span>
-                  {isEn ? TROPHY_DEFS[hoveredTrophy].descEn : TROPHY_DEFS[hoveredTrophy].descDe}
-                </span>
+                <span>{isEn ? activeSynergies[0].descEn : activeSynergies[0].descDe}</span>
               </>
             ) : (
               <span>
-                {isEn
-                  ? 'Overcome crises & milestones to fill Omi’s shelf.'
-                  : 'Überwinde Krisen & Meilensteine, um das Regal zu füllen.'}
+                {state.ascentsCount < 1
+                  ? isEn
+                    ? 'Unlock Companions at Ascent 1 to build synergies.'
+                    : 'Schalte Begleiter ab Ascent 1 frei für starke Synergien.'
+                  : isEn
+                    ? 'Click a slot to manage Omi’s Companions.'
+                    : 'Klicke auf einen Slot, um Omis Begleiter zu verwalten.'}
               </span>
             )}
           </div>
@@ -449,11 +494,20 @@ export function IdleCockpit({
         <button
           type="button"
           className="px-card"
-          style={{ padding: '12px 14px', width: '100%', cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
+          style={{
+            padding: '12px 14px',
+            width: '100%',
+            cursor: 'pointer',
+            textAlign: 'left',
+            color: 'var(--text)',
+          }}
           onClick={onOpenAchievements}
         >
           <div className="stack-row" style={{ justifyContent: 'space-between', fontSize: 12 }}>
-            <span className="px-section-title">★ {isEn ? "Omi's Karma" : 'Omis Karma'}</span>
+            <span className="px-section-title stack-row" style={{ gap: 6 }}>
+              <PixelIcon name="star" size={13} color="var(--accent-hover)" />
+              <span>{isEn ? "Omi's Karma" : 'Omis Karma'}</span>
+            </span>
             <span className="mono">
               {state.unlockedAchievements.length}/{ALL_IDLE_ACHIEVEMENTS.length} ·{' '}
               {getKarmaMultiplier(state).toFixed(2)}×
@@ -467,9 +521,12 @@ export function IdleCockpit({
         {state.taxCrisis.active && !state.taxCrisis.defeated && (
           <div className="px-card px-crisis-banner" role="alert">
             <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-              <span className="px-section-title" style={{ color: '#fda4af' }}>
-                ⚠️ {isEn ? 'TAX AUDIT ACTIVE' : 'FINANZAMT-PRÜFUNG AKTIV'} (
-                -{state.taxCrisis.proofs.filter((p) => !p).length * 10} % Shards)
+              <span className="px-section-title stack-row" style={{ color: '#fda4af', gap: 6 }}>
+                <PixelIcon name="alert" size={13} color="#fda4af" />
+                <span>
+                  {isEn ? 'TAX AUDIT ACTIVE' : 'FINANZAMT-PRÜFUNG AKTIV'} (
+                  -{state.taxCrisis.proofs.filter((p) => !p).length * 10} % Shards)
+                </span>
               </span>
               <button
                 type="button"
@@ -477,27 +534,22 @@ export function IdleCockpit({
                 style={{ padding: '4px 9px', fontSize: 10 }}
                 disabled={state.shards < 900}
                 onClick={onSettleTaxCrisis}
-                title={
-                  isEn
-                    ? 'Pay 900 Shards for Offshore Tax Counsel to close the audit immediately'
-                    : '900 Shards für Offshore-Steuerberatung zahlen, um die Akte sofort zu schließen'
-                }
               >
-                {isEn ? 'Offshore (900)' : 'Offshore (900)'}
+                Offshore (900)
               </button>
             </div>
             <div className="px-crisis-proofs">
-              <span className={`history-chip ${state.taxCrisis.proofs[0] ? 'hit' : 'miss'}`}>
-                {state.taxCrisis.proofs[0] ? '☑' : '☐'}{' '}
-                {isEn ? 'Hit ≤25% bet' : 'Treffer ≤25 %'}
+              <span className={`history-chip stack-row ${state.taxCrisis.proofs[0] ? 'hit' : 'miss'}`}>
+                <PixelIcon name={state.taxCrisis.proofs[0] ? 'check' : 'box'} size={11} />
+                <span>{isEn ? 'Hit ≤25% bet' : 'Treffer ≤25 %'}</span>
               </span>
-              <span className={`history-chip ${state.taxCrisis.proofs[1] ? 'hit' : 'miss'}`}>
-                {state.taxCrisis.proofs[1] ? '☑' : '☐'}{' '}
-                {isEn ? 'Rate ≥2.0 (2+ hits)' : 'Rate ≥2,0 (2+ Hits)'}
+              <span className={`history-chip stack-row ${state.taxCrisis.proofs[1] ? 'hit' : 'miss'}`}>
+                <PixelIcon name={state.taxCrisis.proofs[1] ? 'check' : 'box'} size={11} />
+                <span>{isEn ? 'Rate ≥2.0 (2+ hits)' : 'Rate ≥2,0 (2+ Hits)'}</span>
               </span>
-              <span className={`history-chip ${state.taxCrisis.proofs[2] ? 'hit' : 'miss'}`}>
-                {state.taxCrisis.proofs[2] ? '☑' : '☐'}{' '}
-                {isEn ? 'Hit ≤17% bet' : 'Treffer ≤17 %'}
+              <span className={`history-chip stack-row ${state.taxCrisis.proofs[2] ? 'hit' : 'miss'}`}>
+                <PixelIcon name={state.taxCrisis.proofs[2] ? 'check' : 'box'} size={11} />
+                <span>{isEn ? 'Hit ≤17% bet' : 'Treffer ≤17 %'}</span>
               </span>
             </div>
           </div>
@@ -506,9 +558,12 @@ export function IdleCockpit({
         {state.paparazziCrisis.active && !state.paparazziCrisis.defeated && (
           <div className="px-card px-crisis-banner" role="alert">
             <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-              <span className="px-section-title" style={{ color: '#fda4af' }}>
-                📷 {isEn ? 'PAPARAZZI SIEGE ACTIVE' : 'PAPARAZZI-BELAGERUNG AKTIV'} (
-                -{Math.round(state.paparazziCrisis.proofs.filter((p) => !p).length * 11.6)} % Rate)
+              <span className="px-section-title stack-row" style={{ color: '#fda4af', gap: 6 }}>
+                <PixelIcon name="camera" size={13} color="#fda4af" />
+                <span>
+                  {isEn ? 'PAPARAZZI SIEGE ACTIVE' : 'PAPARAZZI-BELAGERUNG AKTIV'} (
+                  -{Math.round(state.paparazziCrisis.proofs.filter((p) => !p).length * 11.6)} % Rate)
+                </span>
               </span>
               <button
                 type="button"
@@ -517,21 +572,21 @@ export function IdleCockpit({
                 disabled={state.shards < 15000}
                 onClick={onSettlePaparazziCrisis}
               >
-                {isEn ? 'Bodyguards (15K)' : 'Bodyguards (15K)'}
+                Bodyguards (15K)
               </button>
             </div>
             <div className="px-crisis-proofs">
-              <span className={`history-chip ${state.paparazziCrisis.proofs[0] ? 'hit' : 'miss'}`}>
-                {state.paparazziCrisis.proofs[0] ? '☑' : '☐'}{' '}
-                {isEn ? '3+ Hit Streak' : '3er-Serie'}
+              <span className={`history-chip stack-row ${state.paparazziCrisis.proofs[0] ? 'hit' : 'miss'}`}>
+                <PixelIcon name={state.paparazziCrisis.proofs[0] ? 'check' : 'box'} size={11} />
+                <span>{isEn ? '3+ Hit Streak' : '3er-Serie'}</span>
               </span>
-              <span className={`history-chip ${state.paparazziCrisis.proofs[1] ? 'hit' : 'miss'}`}>
-                {state.paparazziCrisis.proofs[1] ? '☑' : '☐'}{' '}
-                {isEn ? 'Run ≤ 1% (1:100)' : 'Run ≤ 1 % (1:100)'}
+              <span className={`history-chip stack-row ${state.paparazziCrisis.proofs[1] ? 'hit' : 'miss'}`}>
+                <PixelIcon name={state.paparazziCrisis.proofs[1] ? 'check' : 'box'} size={11} />
+                <span>{isEn ? 'Run ≤ 1% (1:100)' : 'Run ≤ 1 % (1:100)'}</span>
               </span>
-              <span className={`history-chip ${state.paparazziCrisis.proofs[2] ? 'hit' : 'miss'}`}>
-                {state.paparazziCrisis.proofs[2] ? '☑' : '☐'}{' '}
-                {isEn ? 'Trigger Rate Surge' : 'Rate-Surge zünden'}
+              <span className={`history-chip stack-row ${state.paparazziCrisis.proofs[2] ? 'hit' : 'miss'}`}>
+                <PixelIcon name={state.paparazziCrisis.proofs[2] ? 'check' : 'box'} size={11} />
+                <span>{isEn ? 'Trigger Rate Surge' : 'Rate-Surge zünden'}</span>
               </span>
             </div>
           </div>
@@ -542,10 +597,13 @@ export function IdleCockpit({
           state.auditPenaltyLeft > 0) && (
           <div className="px-card px-crisis-banner" style={{ padding: '8px 12px' }}>
             <div className="stack-row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
-              <span className="px-section-title" style={{ color: '#fde047' }}>
-                {state.auditPenaltyLeft > 0
-                  ? `🚨 ${isEn ? 'AUDIT PENALTY (-50% Shards)' : 'BETRIEBSPRÜFUNG (-50 % Shards)'} · ${state.auditPenaltyLeft.toFixed(1)}s`
-                  : `🐱 ${isEn ? 'Smuggle Heat (Schnurri)' : 'Verdachts-Pegel (Schnurri)'}`}
+              <span className="px-section-title stack-row" style={{ color: '#fde047', gap: 6 }}>
+                <PixelIcon name="alert" size={13} color="#fde047" />
+                <span>
+                  {state.auditPenaltyLeft > 0
+                    ? `${isEn ? 'AUDIT PENALTY (-50% Shards)' : 'BETRIEBSPRÜFUNG (-50 % Shards)'} · ${state.auditPenaltyLeft.toFixed(1)}s`
+                    : `${isEn ? 'Smuggle Heat (Schnurri)' : 'Verdachts-Pegel (Schnurri)'}`}
+                </span>
               </span>
               <span className="mono" style={{ fontSize: 11 }}>
                 {Math.round(state.heat)}%
@@ -599,10 +657,20 @@ export function IdleCockpit({
               )}
             </div>
 
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {state.upgrades.autoRestart > 0
-                ? `⚡ ${isEn ? 'Instant Flow' : 'Sofort-Flow'} · ${isEn ? 'Streak' : 'Serie'}: ${state.manual.hits}`
-                : `${isEn ? 'Manual Streak' : 'Tisch-Serie'}: ${state.manual.hits}`}
+            <div className="mono stack-row" style={{ fontSize: 12, color: 'var(--text-muted)', gap: 5 }}>
+              {state.upgrades.autoRestart > 0 ? (
+                <>
+                  <PixelIcon name="bolt" size={12} color="var(--accent-hover)" />
+                  <span>
+                    {isEn ? 'Instant Flow' : 'Sofort-Flow'} · {isEn ? 'Streak' : 'Serie'}:{' '}
+                    {state.manual.hits}
+                  </span>
+                </>
+              ) : (
+                <span>
+                  {isEn ? 'Manual Streak' : 'Tisch-Serie'}: {state.manual.hits}
+                </span>
+              )}
             </div>
           </div>
 
@@ -635,13 +703,20 @@ export function IdleCockpit({
               {calc ? (
                 calc.shielded ? (
                   <div className="px-calc-pill hit">
-                    🛡️ {isEn ? 'Shield absorbed miss!' : 'Schild hat Miss abgefangen!'} ({calc.label})
+                    <span className="stack-row" style={{ gap: 5 }}>
+                      <PixelIcon name="shield" size={13} color="var(--mint)" />
+                      <span>
+                        {isEn ? 'Shield absorbed miss!' : 'Schild hat Miss abgefangen!'} ({calc.label})
+                      </span>
+                    </span>
                   </div>
                 ) : calc.hit ? (
                   <div className="px-calc-pill hit">
-                    <span>
-                      {calc.crit ? '⚡ CRIT! ' : ''}
-                      <strong>+{formatCompact(calc.totalShards, lang)} Shards</strong>
+                    <span className="stack-row" style={{ gap: 5 }}>
+                      {calc.crit && <PixelIcon name="bolt" size={13} color="var(--accent-hover)" />}
+                      <strong>
+                        {calc.crit ? 'CRIT! ' : ''}+{formatCompact(calc.totalShards, lang)} Shards
+                      </strong>
                     </span>
                     <span className="mono" style={{ fontSize: 11, opacity: 0.85 }}>
                       {calc.baseBits === 0
@@ -697,7 +772,14 @@ export function IdleCockpit({
                         }
                         onClick={() => setCoinCount(n)}
                       >
-                        {locked ? `🔒 ${n}×` : `${n}× ${isEn ? 'Flip' : 'Wurf'}`}
+                        {locked ? (
+                          <span className="stack-row" style={{ gap: 4 }}>
+                            <PixelIcon name="lock" size={11} />
+                            <span>{n}×</span>
+                          </span>
+                        ) : (
+                          `${n}× ${isEn ? 'Flip' : 'Wurf'}`
+                        )}
                       </button>
                     )
                   })}
@@ -1004,6 +1086,8 @@ export function IdleCockpit({
           equippedCharm={equippedCharm}
           unlockedCharms={unlockedCharms}
           lang={lang}
+          activeTab={panelTab}
+          onTabChange={setPanelTab}
           onBuyUpgrade={onBuyUpgrade}
           onToggleBot={onToggleBot}
           onSetBotStrategy={onSetBotStrategy}

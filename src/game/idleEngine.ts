@@ -439,7 +439,7 @@ export const BUCKET_LIST_ITEMS: BucketListItem[] = [
   {
     id: 'country',
     era: 'gold',
-    costShards: 1200000,
+    costShards: 1e7,
     titleDe: 'Ein ganzes Land',
     titleEn: 'An Entire Country',
     quoteDe: '„Neue Nationalhymne: Das Klappern der Münzen!“',
@@ -448,7 +448,7 @@ export const BUCKET_LIST_ITEMS: BucketListItem[] = [
   {
     id: 'continent',
     era: 'cosmic',
-    costShards: 4000000,
+    costShards: 5e9,
     titleDe: 'Ein ganzer Kontinent',
     titleEn: 'An Entire Continent',
     quoteDe: '„Langsam wird es eng auf dem Globus.“',
@@ -457,7 +457,7 @@ export const BUCKET_LIST_ITEMS: BucketListItem[] = [
   {
     id: 'earth',
     era: 'cosmic',
-    costShards: 15000000,
+    costShards: 1e12,
     trophyId: 'crystal',
     titleDe: 'Die komplette Erde',
     titleEn: 'Planet Earth',
@@ -467,7 +467,7 @@ export const BUCKET_LIST_ITEMS: BucketListItem[] = [
   {
     id: 'moon',
     era: 'cosmic',
-    costShards: 80000000,
+    costShards: 1e15,
     titleDe: 'Mond als Vorgarten',
     titleEn: 'Moon as Front Yard',
     quoteDe: '„Wenig Schwerkraft – die Münze fliegt herrlich lange!“',
@@ -476,7 +476,7 @@ export const BUCKET_LIST_ITEMS: BucketListItem[] = [
   {
     id: 'mars',
     era: 'cosmic',
-    costShards: 500000000,
+    costShards: 1e18,
     titleDe: 'Mars-Luxus-Resort',
     titleEn: 'Mars Luxury Resort',
     quoteDe: '„Roter Sand, roter Teppich, 100 % Ruhe vor Nachbarn.“',
@@ -485,7 +485,7 @@ export const BUCKET_LIST_ITEMS: BucketListItem[] = [
   {
     id: 'solar_system',
     era: 'cosmic',
-    costShards: 5000000000,
+    costShards: 1e22,
     titleDe: 'Das Sonnensystem',
     titleEn: 'The Solar System',
     quoteDe: '„Saturns Ringe passen perfekt zu meinem Goldzahn.“',
@@ -494,7 +494,7 @@ export const BUCKET_LIST_ITEMS: BucketListItem[] = [
   {
     id: 'galaxy',
     era: 'cosmic',
-    costShards: 100000000000,
+    costShards: 1e27,
     titleDe: 'Die Milchstraße',
     titleEn: 'The Milky Way',
     quoteDe: '„Und was kaufen wir morgen? Vielleicht das Konzept von Zufall!“',

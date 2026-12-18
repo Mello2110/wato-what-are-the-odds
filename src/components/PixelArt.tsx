@@ -1,3 +1,5 @@
+import type { CompanionId } from '../game/companions'
+import type { IdleAchievementCategory } from '../game/idleAchievements'
 import type { IdleEra, TrophyId } from '../game/idleEngine'
 import type { CoinSide } from '../game/types'
 
@@ -361,3 +363,240 @@ export function PixelTrophySprite({ id, size = 34 }: { id: TrophyId; size?: numb
     </svg>
   )
 }
+
+export type PixelIconName = 'lock' | 'star' | 'bolt' | 'shield' | 'alert' | 'check' | 'box' | 'camera'
+
+export function PixelIcon({
+  name,
+  size = 14,
+  color = 'currentColor',
+}: {
+  name: PixelIconName
+  size?: number
+  color?: string
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 12 12"
+      shapeRendering="crispEdges"
+      className="px-sprite px-inline-icon"
+      aria-hidden="true"
+    >
+      {name === 'lock' && (
+        <>
+          <rect x="4" y="1" width="4" height="1" fill={color} />
+          <rect x="3" y="2" width="1" height="3" fill={color} />
+          <rect x="8" y="2" width="1" height="3" fill={color} />
+          <rect x="2" y="5" width="8" height="6" fill={color} />
+          <rect x="5" y="7" width="2" height="2" fill="#0c0806" />
+        </>
+      )}
+      {name === 'star' && (
+        <>
+          <rect x="5" y="1" width="2" height="2" fill={color} />
+          <rect x="1" y="4" width="10" height="2" fill={color} />
+          <rect x="3" y="6" width="6" height="2" fill={color} />
+          <rect x="2" y="8" width="3" height="2" fill={color} />
+          <rect x="7" y="8" width="3" height="2" fill={color} />
+        </>
+      )}
+      {name === 'bolt' && (
+        <>
+          <rect x="6" y="1" width="3" height="2" fill={color} />
+          <rect x="4" y="3" width="4" height="2" fill={color} />
+          <rect x="3" y="5" width="6" height="2" fill={color} />
+          <rect x="5" y="7" width="3" height="2" fill={color} />
+          <rect x="3" y="9" width="3" height="2" fill={color} />
+        </>
+      )}
+      {name === 'shield' && (
+        <>
+          <rect x="2" y="1" width="8" height="2" fill={color} />
+          <rect x="2" y="3" width="8" height="4" fill={color} />
+          <rect x="3" y="7" width="6" height="2" fill={color} />
+          <rect x="5" y="9" width="2" height="2" fill={color} />
+          <rect x="5" y="3" width="2" height="4" fill="#0c0806" />
+        </>
+      )}
+      {name === 'alert' && (
+        <>
+          <rect x="5" y="1" width="2" height="2" fill={color} />
+          <rect x="4" y="3" width="4" height="2" fill={color} />
+          <rect x="3" y="5" width="6" height="3" fill={color} />
+          <rect x="2" y="8" width="8" height="2" fill={color} />
+          <rect x="5" y="4" width="2" height="3" fill="#0c0806" />
+          <rect x="5" y="8" width="2" height="1" fill="#0c0806" />
+        </>
+      )}
+      {name === 'check' && (
+        <>
+          <rect x="9" y="2" width="2" height="2" fill={color} />
+          <rect x="7" y="4" width="2" height="2" fill={color} />
+          <rect x="5" y="6" width="2" height="2" fill={color} />
+          <rect x="3" y="8" width="2" height="2" fill={color} />
+          <rect x="1" y="6" width="2" height="2" fill={color} />
+        </>
+      )}
+      {name === 'box' && (
+        <>
+          <rect x="2" y="2" width="8" height="1" fill={color} />
+          <rect x="2" y="9" width="8" height="1" fill={color} />
+          <rect x="2" y="2" width="1" height="8" fill={color} />
+          <rect x="9" y="2" width="1" height="8" fill={color} />
+        </>
+      )}
+      {name === 'camera' && (
+        <>
+          <rect x="4" y="2" width="4" height="2" fill={color} />
+          <rect x="1" y="4" width="10" height="6" fill={color} />
+          <rect x="4" y="5" width="4" height="4" fill="#0c0806" />
+          <rect x="5" y="6" width="2" height="2" fill="#38bdf8" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+const COMPANION_PALETTES: Record<
+  CompanionId,
+  { bg: string; hair: string; skin: string; coat: string; accent: string; animal?: 'cat' | 'fox' }
+> = {
+  herbert: { bg: '#2c241d', hair: '#d6d3d1', skin: '#fed7aa', coat: '#65a30d', accent: '#fef08a' },
+  schnurri: { bg: '#2e1d14', hair: '#f97316', skin: '#fdba74', coat: '#ea580c', accent: '#fef08a', animal: 'cat' },
+  mueller: { bg: '#162420', hair: '#475569', skin: '#fed7aa', coat: '#1e293b', accent: '#4ade80' },
+  walter: { bg: '#261e1a', hair: '#e2e8f0', skin: '#fdba74', coat: '#2563eb', accent: '#f59e0b' },
+  lena: { bg: '#1a2433', hair: '#facc15', skin: '#fed7aa', coat: '#0284c7', accent: '#38bdf8' },
+  kevin: { bg: '#2e1622', hair: '#92400e', skin: '#fed7aa', coat: '#e11d48', accent: '#fde047' },
+  gisela: { bg: '#1e1b2e', hair: '#0f172a', skin: '#fed7aa', coat: '#f8fafc', accent: '#60a5fa' },
+  paolo: { bg: '#241a29', hair: '#1c1917', skin: '#fdba74', coat: '#7c3aed', accent: '#38bdf8' },
+  felix: { bg: '#2b1812', hair: '#ea580c', skin: '#fff7ed', coat: '#9f1239', accent: '#facc15', animal: 'fox' },
+  chronos: { bg: '#1f1c12', hair: '#cbd5e1', skin: '#fed7aa', coat: '#b45309', accent: '#fde047' },
+  nova: { bg: '#181030', hair: '#a855f7', skin: '#fed7aa', coat: '#f8fafc', accent: '#38bdf8' },
+  fortuna: { bg: '#261433', hair: '#facc15', skin: '#fef08a', coat: '#9333ea', accent: '#f472b6', animal: 'cat' },
+}
+
+export function PixelCompanionSprite({ id, size = 38 }: { id: CompanionId; size?: number }) {
+  const p = COMPANION_PALETTES[id]
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" className="px-sprite" aria-hidden="true">
+      <rect x="0" y="0" width="16" height="16" fill={p.bg} />
+      {p.animal ? (
+        <>
+          {/* Cat / Fox ears */}
+          <rect x="3" y="2" width="2" height="3" fill={p.hair} />
+          <rect x="11" y="2" width="2" height="3" fill={p.hair} />
+          <rect x="4" y="4" width="8" height="7" fill={p.hair} />
+          <rect x="5" y="7" width="6" height="4" fill={p.skin} />
+          <rect x="5" y="6" width="2" height="2" fill="#0f172a" />
+          <rect x="9" y="6" width="2" height="2" fill="#0f172a" />
+          <rect x="5" y="6" width="1" height="1" fill={p.accent} />
+          <rect x="9" y="6" width="1" height="1" fill={p.accent} />
+          <rect x="7" y="8" width="2" height="1" fill="#0f172a" />
+          <rect x="3" y="11" width="10" height="5" fill={p.coat} />
+          <rect x="6" y="11" width="4" height="2" fill={p.accent} />
+        </>
+      ) : (
+        <>
+          <rect x="4" y="2" width="8" height="3" fill={p.hair} />
+          <rect x="4" y="5" width="8" height="6" fill={p.skin} />
+          <rect x="5" y="7" width="1" height="1" fill="#0f172a" />
+          <rect x="10" y="7" width="1" height="1" fill="#0f172a" />
+          <rect x="6" y="9" width="4" height="1" fill="#9a3412" />
+          <rect x="2" y="11" width="12" height="5" fill={p.coat} />
+          <rect x="6" y="11" width="4" height="2" fill={p.accent} />
+        </>
+      )}
+    </svg>
+  )
+}
+
+const TIER_COLORS: Record<number, { border: string; bg: string; icon: string }> = {
+  1: { border: '#b45309', bg: '#2b1b10', icon: '#fbbf24' },
+  2: { border: '#94a3b8', bg: '#1e242e', icon: '#e2e8f0' },
+  3: { border: '#eab308', bg: '#2e240c', icon: '#fef08a' },
+  4: { border: '#f43f5e', bg: '#33111c', icon: '#fda4af' },
+  5: { border: '#a855f7', bg: '#221038', icon: '#e9d5ff' },
+}
+
+export function PixelAchievementBadge({
+  category,
+  tier,
+  unlocked,
+  size = 32,
+}: {
+  category: IdleAchievementCategory
+  tier: 1 | 2 | 3 | 4 | 5
+  unlocked: boolean
+  size?: number
+}) {
+  const pal = unlocked
+    ? TIER_COLORS[tier] ?? TIER_COLORS[1]
+    : { border: '#3f352e', bg: '#14100d', icon: '#574c44' }
+
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" className="px-sprite" aria-hidden="true">
+      <rect x="1" y="1" width="14" height="14" fill={pal.border} />
+      <rect x="2" y="2" width="12" height="12" fill={pal.bg} />
+      {/* Corner pixel studs */}
+      <rect x="2" y="2" width="1" height="1" fill={pal.border} />
+      <rect x="13" y="2" width="1" height="1" fill={pal.border} />
+      <rect x="2" y="13" width="1" height="1" fill={pal.border} />
+      <rect x="13" y="13" width="1" height="1" fill={pal.border} />
+      {!unlocked ? (
+        <>
+          <rect x="6" y="4" width="4" height="1" fill={pal.icon} />
+          <rect x="5" y="5" width="1" height="2" fill={pal.icon} />
+          <rect x="10" y="5" width="1" height="2" fill={pal.icon} />
+          <rect x="4" y="7" width="8" height="5" fill={pal.icon} />
+        </>
+      ) : category === 'bucket' ? (
+        <>
+          <rect x="4" y="5" width="2" height="6" fill={pal.icon} />
+          <rect x="7" y="4" width="2" height="7" fill={pal.icon} />
+          <rect x="10" y="5" width="2" height="6" fill={pal.icon} />
+          <rect x="4" y="9" width="8" height="3" fill={pal.icon} />
+        </>
+      ) : category === 'wealth' ? (
+        <>
+          <rect x="7" y="3" width="2" height="10" fill={pal.icon} />
+          <rect x="5" y="4" width="6" height="2" fill={pal.icon} />
+          <rect x="5" y="7" width="6" height="2" fill={pal.icon} />
+          <rect x="5" y="10" width="6" height="2" fill={pal.icon} />
+        </>
+      ) : category === 'odds' ? (
+        <>
+          <rect x="4" y="4" width="8" height="8" fill={pal.icon} />
+          <rect x="5" y="5" width="2" height="2" fill={pal.bg} />
+          <rect x="9" y="9" width="2" height="2" fill={pal.bg} />
+          <rect x="7" y="7" width="2" height="2" fill={pal.bg} />
+        </>
+      ) : category === 'machines' ? (
+        <>
+          <rect x="6" y="3" width="4" height="2" fill={pal.icon} />
+          <rect x="6" y="11" width="4" height="2" fill={pal.icon} />
+          <rect x="3" y="6" width="2" height="4" fill={pal.icon} />
+          <rect x="11" y="6" width="2" height="4" fill={pal.icon} />
+          <rect x="5" y="5" width="6" height="6" fill={pal.icon} />
+          <rect x="7" y="7" width="2" height="2" fill={pal.bg} />
+        </>
+      ) : category === 'ascent' ? (
+        <>
+          <rect x="7" y="3" width="2" height="10" fill={pal.icon} />
+          <rect x="5" y="5" width="6" height="2" fill={pal.icon} />
+          <rect x="3" y="7" width="10" height="2" fill={pal.icon} />
+        </>
+      ) : (
+        <>
+          <rect x="7" y="3" width="2" height="2" fill={pal.icon} />
+          <rect x="3" y="6" width="10" height="2" fill={pal.icon} />
+          <rect x="5" y="8" width="6" height="2" fill={pal.icon} />
+          <rect x="4" y="10" width="3" height="2" fill={pal.icon} />
+          <rect x="9" y="10" width="3" height="2" fill={pal.icon} />
+        </>
+      )}
+    </svg>
+  )
+}
+

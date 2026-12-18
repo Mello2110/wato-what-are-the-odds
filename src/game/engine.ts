@@ -270,7 +270,22 @@ export function createFastRng(seed = Date.now()): () => number {
   }
 }
 
-const COMPACT_SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc']
+const COMPACT_SUFFIXES = [
+  '',
+  'K',
+  'M',
+  'B',
+  'T',
+  'Qa',
+  'Qi',
+  'Sx',
+  'Sp',
+  'Oc',
+  'No',
+  'Dc',
+  'Ud',
+  'Dd',
+]
 
 export function formatCompact(value: number, lang: 'de' | 'en' = 'de'): string {
   if (!Number.isFinite(value)) return '∞'
